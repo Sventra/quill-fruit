@@ -11,9 +11,11 @@ use crate::ui::dismiss_layer::DismissLayer;
 use crate::ui::history::demo_chat::{A, frames, open, select};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    Context, Entity, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement,
-    Pixels, Point, Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px, size,
+    Bounds, Context, Entity, InteractiveElement, IntoElement, Modifiers, MouseButton,
+    ParentElement, Pixels, Point, Render, Styled, TestAppContext, VisualTestContext, Window, div,
+    point, px, size,
 };
 use quill::density::Density;
 use quill::glass::Material;
@@ -79,26 +81,9 @@ fn opened(
     (app, vcx)
 }
 
-/// The middle heights of the first two chat rows, found by pressing down
-/// the left of the chat list.
-fn chat_rows(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> [Pixels; 2] {
-    let mut rows: Vec<(ChatId, f32, f32)> = Vec::new();
-    for step in 0..60 {
-        let y = 100. + step as f32 * 8.;
-        right_press(vcx, point(px(60.), px(y)));
-        let shown = shown(app, vcx);
-        close(app, vcx);
-        let Shown::Row(chat) = shown else { continue };
-        match rows.iter_mut().find(|(id, _, _)| *id == chat) {
-            Some(row) => row.2 = y,
-            None => rows.push((chat, y, y)),
-        }
-    }
-    let middle = |ix: usize| {
-        let (_, top, bottom) = rows.get(ix).copied().expect("two chat rows");
-        px((top + bottom) / 2.)
-    };
-    [middle(0), middle(1)]
+/// Where Demo chat A's and Demo chat B's rows are drawn.
+fn chat_rows(vcx: &mut VisualTestContext) -> [Bounds<Pixels>; 2] {
+    vcx.update(|window, _| [11u64, 12].map(|chat| window.find(("chat-row", chat)).bounds()))
 }
 
 /// Where a press opens which menu, each from a closed window: the two
@@ -166,8 +151,9 @@ fn a_right_press_moves_the_menu_to_the_next_target(cx: &mut TestAppContext) {
         let above = point(px(450.), center(vcx, ABOVE).y);
         // Two chat rows, the lower pressed toward its right end, so its
         // menu opens clear of the upper row's left end.
-        let [high, low] = chat_rows(&app, vcx);
-        let (low_row, high_row) = (point(px(200.), low), point(px(60.), high));
+        let [high, low] = chat_rows(vcx);
+        let low_row = point(low.left() + low.size.width * 0.7, low.center().y);
+        let high_row = point(high.left() + px(30.), high.center().y);
 
         assert_switches(&app, vcx, last, above, true, &format!("{case} message"));
         // The upper row's menu covers the lower row: no way back by pointer.
