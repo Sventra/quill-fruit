@@ -6,6 +6,7 @@
 //! Telegram.
 
 use crate::ui::app::QuillApp;
+use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::dismiss_layer::DismissLayer;
 use crate::ui::history::demo_chat::{A, frames, open, select};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
@@ -145,6 +146,8 @@ fn assert_switches(
 
 #[gpui_kit::test]
 fn a_right_press_moves_the_menu_to_the_next_target(cx: &mut TestAppContext) {
+    // The layouts below are saved; keep them out of other tests' prefs.
+    let _prefs = own_appearance_prefs("quill-menu-switch");
     for (layout, density, material) in [
         (LayoutStyle::Classic, Density::Standard, Material::Solid),
         (LayoutStyle::Floating, Density::Standard, Material::Solid),
@@ -189,6 +192,7 @@ fn a_right_press_moves_the_menu_to_the_next_target(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_left_click_outside_still_only_closes_the_menu(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-menu-switch-left");
     let (app, mut vcx) = opened(cx, LayoutStyle::Classic, Density::Standard, Material::Solid);
     let vcx = &mut vcx;
     let last = app.read_with(vcx, |app, _| app.history.painted_row_center(LAST));
