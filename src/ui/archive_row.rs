@@ -327,7 +327,7 @@ impl QuillApp {
             .py_1()
             .menu_surface(self.look(), cx)
             .children(rows);
-        DismissLayer::new(
+        DismissLayer::menu(
             "archive-menu-overlay",
             cx.listener(|this, _, _, cx| {
                 this.message_ui.menu.close_menu();

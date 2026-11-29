@@ -242,7 +242,7 @@ impl QuillApp {
             .py_1()
             .menu_surface(self.look(), cx)
             .children(rows);
-        DismissLayer::new(
+        DismissLayer::menu(
             "folder-tab-menu-overlay",
             cx.listener(|this, _, _, cx| {
                 this.message_ui.menu.close_menu();
@@ -250,15 +250,6 @@ impl QuillApp {
             }),
         )
         .layer(|layer| layer.track_focus(&self.frame.menu.focus))
-        .backdrop(|backdrop| {
-            backdrop.on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| {
-                    this.message_ui.menu.close_menu();
-                    cx.notify();
-                }),
-            )
-        })
         .anchored(menu.position, panel, self.look(), cx)
         .focus_trap("folder-tab-menu-focus", &self.frame.menu.focus)
     }

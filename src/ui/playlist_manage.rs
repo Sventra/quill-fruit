@@ -529,7 +529,7 @@ impl QuillApp {
             .py_1()
             .menu_surface(self.look(), cx)
             .children(rows);
-        DismissLayer::new(
+        DismissLayer::menu(
             "playlist-menu-overlay",
             cx.listener(|this, _, _, cx| {
                 this.playback.playlist.close_menu();
