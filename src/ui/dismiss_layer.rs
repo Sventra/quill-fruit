@@ -19,10 +19,13 @@
 
 use gpui_base::FocusTrapElement;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Stateful, StatefulInteractiveElement, Styled, Window, anchored,
-    div, px,
+    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Global, InteractiveElement,
+    IntoElement, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, ParentElement, Pixels,
+    PlatformInput, Point, Stateful, StatefulInteractiveElement, Styled, Window, anchored, div, px,
 };
+use std::rc::Rc;
+
+type OnDismiss = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A window-covering layer that closes when clicked outside its content.
 ///
@@ -44,29 +47,47 @@ impl DismissLayer {
         id: impl Into<ElementId>,
         on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self {
+        Self::with_backdrop(id, Rc::new(on_dismiss)).0
+    }
+
+    /// The layer of a menu: as [`Self::new`], and a right press outside
+    /// the content closes the menu and then reaches whatever is under it,
+    /// so right-clicking another row, message or tab while a menu is open
+    /// opens that one's menu at once, as macOS and tdesktop menus do.
+    pub(super) fn menu(
+        id: impl Into<ElementId>,
+        on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let (mut layer, on_dismiss) = Self::with_backdrop(id, Rc::new(on_dismiss));
+        layer.backdrop =
+            layer
+                .backdrop
+                .on_mouse_down(MouseButton::Right, move |press, window, cx| {
+                    on_dismiss(&right_click(press), window, cx);
+                    pass_on(press, window, cx);
+                });
+        layer
+    }
+
+    fn with_backdrop(id: impl Into<ElementId>, on_dismiss: OnDismiss) -> (Self, OnDismiss) {
+        let on_click = on_dismiss.clone();
+        let layer = Self {
             root: div().id(id).occlude().absolute().inset_0(),
             backdrop: div()
                 .id("dismiss-backdrop")
                 .occlude()
                 .absolute()
                 .inset_0()
-                .on_click(on_dismiss),
+                .on_click(move |event, window, cx| on_click(event, window, cx)),
             children: Vec::new(),
-        }
+        };
+        (layer, on_dismiss)
     }
 
     /// Style the layer itself: its scrim, how it lays out the content,
     /// focus. Content goes through [`Self::content`].
     pub(super) fn layer(mut self, style: impl FnOnce(Stateful<Div>) -> Stateful<Div>) -> Self {
         self.root = style(self.root);
-        self
-    }
-
-    /// More input on the area outside the content (a right press that also
-    /// dismisses).
-    pub(super) fn backdrop(mut self, style: impl FnOnce(Stateful<Div>) -> Stateful<Div>) -> Self {
-        self.backdrop = style(self.backdrop);
         self
     }
 
@@ -126,6 +147,42 @@ impl DismissLayer {
     }
 }
 
+/// The click a menu's dismiss callback is handed for a right press.
+fn right_click(press: &MouseDownEvent) -> ClickEvent {
+    ClickEvent::Mouse(MouseClickEvent {
+        down: press.clone(),
+        up: MouseUpEvent {
+            button: press.button,
+            position: press.position,
+            modifiers: press.modifiers,
+            click_count: press.click_count,
+        },
+    })
+}
+
+/// Set while a right press that closed a menu is sent on, so a press that
+/// lands on another menu layer closes that one only and goes no further.
+struct PassingOn;
+
+impl Global for PassingOn {}
+
+/// Send `press` again once the closed menu is out of the frame: GPUI hit
+/// tests against the last drawn frame, where the layer still covers the
+/// window, so the frame is drawn first (as GPUI does before a key press).
+fn pass_on(press: &MouseDownEvent, window: &mut Window, cx: &mut App) {
+    if cx.has_global::<PassingOn>() {
+        return;
+    }
+    let press = press.clone();
+    window.defer(cx, move |window, cx| {
+        window.draw(cx).clear(cx);
+        cx.set_global(PassingOn);
+        window.dispatch_event(PlatformInput::MouseDown(press), cx);
+        cx.remove_global::<PassingOn>();
+        window.refresh();
+    });
+}
+
 impl IntoElement for DismissLayer {
     type Element = Stateful<Div>;
 
@@ -140,15 +197,21 @@ impl IntoElement for DismissLayer {
 #[path = "click_through_tests.rs"]
 mod click_through_tests;
 
+/// A right press outside a menu opens the next target's menu.
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "menu_switch_tests.rs"]
+mod menu_switch_tests;
+
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod tests {
     use super::DismissLayer;
     use gpui_kit::prelude::FluentBuilder;
     use gpui_kit::{
-        Context, Entity, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement,
-        Render, ScrollDelta, ScrollEvent, ScrollSource, StatefulInteractiveElement, Styled,
-        TestAppContext, TouchPhase, VisualTestContext, Window, div, point, px, size,
+        ClickEvent, Context, Entity, InteractiveElement, IntoElement, Modifiers, MouseButton,
+        ParentElement, Render, ScrollDelta, ScrollEvent, ScrollSource, StatefulInteractiveElement,
+        Styled, TestAppContext, TouchPhase, VisualTestContext, Window, div, point, px, size,
     };
 
     /// A button behind, and a layer over it with a panel that holds a
@@ -156,8 +219,11 @@ mod tests {
     #[derive(Default)]
     struct Probe {
         anchored: bool,
+        /// Built with `DismissLayer::menu`.
+        menu: bool,
         open: bool,
         behind_clicks: u32,
+        behind_right_presses: u32,
         behind_scrolls: u32,
         behind_hovered: bool,
         panel_clicks: u32,
@@ -179,6 +245,7 @@ mod tests {
                         .on_click(cx.listener(|this, _, _, _| this.panel_clicks += 1)),
                 );
             let anchored = self.anchored;
+            let menu = self.menu;
             div()
                 .size_full()
                 .child(
@@ -186,19 +253,25 @@ mod tests {
                         .id("behind")
                         .size_full()
                         .on_click(cx.listener(|this, _, _, _| this.behind_clicks += 1))
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, _, _| this.behind_right_presses += 1),
+                        )
                         .on_scroll(cx.listener(|this, _, _, _| this.behind_scrolls += 1))
                         .on_hover(cx.listener(|this, hovered: &bool, _, _| {
                             this.behind_hovered |= *hovered;
                         })),
                 )
                 .when(self.open, |root| {
-                    let layer = DismissLayer::new(
-                        "layer",
-                        cx.listener(|this, _, _, cx| {
-                            this.open = false;
-                            cx.notify();
-                        }),
-                    );
+                    let dismiss = cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+                        this.open = false;
+                        cx.notify();
+                    });
+                    let layer = if menu {
+                        DismissLayer::menu("layer", dismiss)
+                    } else {
+                        DismissLayer::new("layer", dismiss)
+                    };
                     let layer = if anchored {
                         layer.anchored(
                             point(px(100.), px(100.)),
@@ -222,9 +295,18 @@ mod tests {
         cx: &mut TestAppContext,
         anchored: bool,
     ) -> (Entity<Probe>, &mut VisualTestContext) {
+        open_layer(cx, anchored, false)
+    }
+
+    fn open_layer(
+        cx: &mut TestAppContext,
+        anchored: bool,
+        menu: bool,
+    ) -> (Entity<Probe>, &mut VisualTestContext) {
         cx.update(gpui_kit::init);
         let (view, vcx) = cx.add_window_view(move |_, _| Probe {
             anchored,
+            menu,
             open: true,
             ..Probe::default()
         });
@@ -297,6 +379,59 @@ mod tests {
                 assert_eq!(probe.panel_scrolls, 1, "the panel scrolls ({anchored})");
                 assert_eq!(probe.behind_scrolls, 0, "nothing behind scrolls");
                 assert!(!probe.behind_hovered, "nothing behind is hovered");
+            });
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_right_press_outside_a_menu_closes_it_and_reaches_what_is_behind(cx: &mut TestAppContext) {
+        for anchored in [false, true] {
+            let (view, vcx) = open_layer(cx, anchored, true);
+            vcx.simulate_mouse_down(
+                point(px(20.), px(20.)),
+                MouseButton::Right,
+                Modifiers::default(),
+            );
+            vcx.run_until_parked();
+            view.read_with(vcx, |probe, _| {
+                assert!(!probe.open, "the menu closes ({anchored})");
+                assert_eq!(
+                    probe.behind_right_presses, 1,
+                    "the press reaches behind once"
+                );
+                assert_eq!(probe.behind_clicks, 0);
+            });
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_right_press_on_a_menu_or_outside_another_layer_reaches_nothing_behind(
+        cx: &mut TestAppContext,
+    ) {
+        for anchored in [false, true] {
+            // On the menu's own panel: it stays.
+            let (view, vcx) = open_layer(cx, anchored, true);
+            vcx.simulate_mouse_down(
+                point(px(250.), px(150.)),
+                MouseButton::Right,
+                Modifiers::default(),
+            );
+            vcx.run_until_parked();
+            view.read_with(vcx, |probe, _| {
+                assert!(probe.open, "a right press on the menu ({anchored})");
+                assert_eq!(probe.behind_right_presses, 0);
+            });
+            // Outside a layer that is not a menu (a dialog): nothing behind.
+            let (view, vcx) = open_layer(cx, anchored, false);
+            vcx.simulate_mouse_down(
+                point(px(20.), px(20.)),
+                MouseButton::Right,
+                Modifiers::default(),
+            );
+            vcx.run_until_parked();
+            view.read_with(vcx, |probe, _| {
+                assert!(probe.open, "a dialog ignores a right press ({anchored})");
+                assert_eq!(probe.behind_right_presses, 0);
             });
         }
     }

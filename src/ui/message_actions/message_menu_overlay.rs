@@ -940,7 +940,7 @@ impl QuillApp {
         } else {
             panel = panel.children(stacked);
         }
-        DismissLayer::new(
+        DismissLayer::menu(
             "message-menu-overlay",
             cx.listener(|this, _, _, cx| {
                 this.close_message_menu();

@@ -585,7 +585,7 @@ impl Render for QuillApp {
                     let panel = self.media_panel(cx);
                     let panel = self.selector_panel(panel);
                     this.child(
-                        DismissLayer::new(
+                        DismissLayer::menu(
                             "reaction-selector-layer",
                             cx.listener(|this, _, _, cx| {
                                 this.close_media_panel(cx);

@@ -47,7 +47,7 @@ impl QuillApp {
             .menu_surface(self.look(), cx)
             .children(rows)
             .menu_aim_panel(&self.frame.menu.items);
-        DismissLayer::new(
+        DismissLayer::menu(
             "chat-menu-overlay",
             cx.listener(|this, _, _, cx| {
                 this.message_ui.menu.close_menu();

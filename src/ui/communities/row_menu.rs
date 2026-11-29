@@ -373,7 +373,7 @@ impl QuillApp {
             .menu_surface(self.look(), cx)
             .children(rows)
             .menu_aim_panel(&self.frame.menu.items);
-        DismissLayer::new(
+        DismissLayer::menu(
             "community-menu-overlay",
             cx.listener(|this, _, _, cx| {
                 this.admin.community.flow.row_menu = None;

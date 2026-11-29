@@ -597,7 +597,7 @@ impl QuillApp {
             )
         });
         Some(
-            DismissLayer::new(
+            DismissLayer::menu(
                 "link-popup-overlay",
                 cx.listener(|this, _, _, cx| {
                     this.chat_ui.link_popup = None;
