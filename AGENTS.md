@@ -25,6 +25,10 @@ Rules every person and coding agent follows in this repository.
   tests; use the manual clocks and fakes.
 - **Verify UI changes in the real app** with the offline screenshot demos
   (.claude/skills/verify).
+- **Delete branches after merge.** GitHub deletes a PR's head branch
+  when the PR merges; delete closed-PR branches and local branches and
+  worktrees for merged work yourself. Long-lived branches are `main`,
+  `sweep/register` and `codex/dashboard-data` only.
 
 Before pushing, run the CI checks locally:
 
