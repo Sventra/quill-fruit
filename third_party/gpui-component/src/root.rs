@@ -66,6 +66,9 @@ pub(crate) struct ActiveDialog {
     /// `DialogEntrance::None`, reduced motion, and a zero theme duration all
     /// close in a single frame.
     exit_enabled: Rc<Cell<bool>>,
+    /// Set until the first frame that shows the dialog has been drawn, when
+    /// focus moves from the dialog container to its first tab stop.
+    initial_focus_pending: Rc<Cell<bool>>,
     /// Retained after closing until its exit transition finishes.
     pub(crate) closing: bool,
 }
@@ -85,6 +88,7 @@ impl ActiveDialog {
             selection_scope,
             builder: Rc::new(builder),
             exit_enabled: Rc::new(Cell::new(false)),
+            initial_focus_pending: Rc::new(Cell::new(true)),
             closing: false,
         }
     }
@@ -293,6 +297,9 @@ impl WindowState {
                 visibility: sample.progress,
                 closing: active_dialog.closing,
             });
+            if !active_dialog.closing && active_dialog.initial_focus_pending.replace(false) {
+                Self::schedule_initial_focus(active_dialog.focus_handle.clone(), window, cx);
+            }
 
             rendered.push((index, dialog));
         }
@@ -364,6 +371,36 @@ impl WindowState {
         )
     }
 
+    /// Moves focus into a newly opened dialog once its first frame is drawn.
+    ///
+    /// `open_dialog` can only focus the container: the controls inside do not
+    /// exist until the builder runs and the tab order is painted. When the
+    /// container still holds focus after that frame, focus moves to its first
+    /// tab stop. A control the application focused itself, while opening or
+    /// while building the dialog, keeps focus.
+    fn schedule_initial_focus(container: FocusHandle, window: &mut Window, cx: &mut App) {
+        window.defer(cx, move |window, cx| {
+            if !container.is_focused(window) {
+                return;
+            }
+            // The container comes before its children in the tab order, so the
+            // next stop is normally its first control. Walk on in case a
+            // `tab_index` puts something outside first, and stay on the
+            // container when nothing inside is reachable.
+            let mut visited = Vec::new();
+            window.focus_next(cx);
+            while !container.contains_focused(window, cx) {
+                let focused = window.focused(cx);
+                if visited.contains(&focused) {
+                    container.focus(window, cx);
+                    break;
+                }
+                visited.push(focused);
+                window.focus_next(cx);
+            }
+        });
+    }
+
     /// Unmounts a dialog once its exit transition has finished.
     ///
     /// The removal is deferred because the layer runs while the window state
@@ -430,20 +467,12 @@ impl WindowState {
     /// `closing`, until [`WindowState::dialog_layer`] unmounts it once the
     /// transition ends. Without one, it is removed as before.
     fn close_dialog_internal(&mut self, window: &mut Window, cx: &mut App) -> Option<FocusHandle> {
+        self.focused_input = None;
+
         let ix = self
             .active_dialogs
             .iter()
             .rposition(|dialog| !dialog.closing)?;
-        self.close_dialog_at(ix, window, cx)
-    }
-
-    fn close_dialog_at(
-        &mut self,
-        ix: usize,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<FocusHandle> {
-        self.focused_input = None;
         let previous_focused_handle = self.active_dialogs[ix]
             .previous_focused_handle
             .clone()
@@ -467,52 +496,6 @@ impl WindowState {
         if dialog.focus_handle.contains_focused(window, cx) {
             window.blur(cx);
         }
-    }
-
-    /// The id of the newest dialog that is not closing.
-    pub fn last_dialog_id(&self) -> Option<usize> {
-        self.active_dialogs
-            .iter()
-            .rev()
-            .find(|dialog| !dialog.closing)
-            .map(|dialog| dialog.id)
-    }
-
-    /// Closes the dialog `id` named (`last_dialog_id` after it opened), and
-    /// no other. Returns whether it was still open.
-    pub fn close_dialog_by_id(
-        &mut self,
-        id: usize,
-        window: &mut Window,
-        cx: &mut Context<'_, WindowState>,
-    ) -> bool {
-        let Some(ix) = self
-            .active_dialogs
-            .iter()
-            .position(|dialog| dialog.id == id && !dialog.closing)
-        else {
-            return false;
-        };
-        // A dialog under another one has no focus to give back: the dialog
-        // above keeps it, and takes over the handle this one saved, so its
-        // own close restores what was focused before both.
-        let saved = self.active_dialogs[ix].previous_focused_handle.clone();
-        let above = self
-            .active_dialogs
-            .iter_mut()
-            .skip(ix + 1)
-            .find(|dialog| !dialog.closing);
-        let was_newest = above.is_none();
-        if let Some(above) = above {
-            above.previous_focused_handle = saved;
-        }
-        let restored = self.close_dialog_at(ix, window, cx);
-        if let Some(handle) = restored.filter(|_| was_newest) {
-            window.focus(&handle, cx);
-        }
-        gpui_base::TextSelection::clear(window, cx);
-        cx.notify();
-        true
     }
 
     pub fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, WindowState>) {
@@ -548,8 +531,10 @@ impl WindowState {
                         .iter()
                         .filter(|dialog| !dialog.closing)
                         .count();
-                    // Only restore focus if no new dialogs were opened during animation
-                    if current_open_dialogs == open_dialogs {
+                    // Only restore focus if no new dialogs were opened
+                    // during the animation, and nothing else has taken the
+                    // focus since the dialog blurred the window on close.
+                    if current_open_dialogs == open_dialogs && window.focused(cx).is_none() {
                         window.focus(&handle, cx);
                     }
                     this.pending_focus_restore = None;
@@ -816,6 +801,12 @@ impl gpui_base::RootPlugin for WindowState {
     ) -> impl IntoElement {
         window_border().child(surface)
     }
+
+    fn has_open_layers(&self, cx: &App) -> bool {
+        self.active_sheet.is_some()
+            || !self.active_dialogs.is_empty()
+            || !self.notification.read(cx).notifications().is_empty()
+    }
 }
 
 impl Render for WindowState {
@@ -905,5 +896,55 @@ mod tests {
             viewport.height,
             "bar {bounds:?}, viewport {viewport:?}"
         );
+    }
+
+    struct PickTarget;
+
+    impl Render for PickTarget {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            use gpui::InteractiveElement as _;
+            div().id("pick-target").size_full()
+        }
+    }
+
+    /// #3056: with no dialog, sheet or toast open, the Inspector picks the
+    /// application content instead of the empty full-window overlay layers.
+    #[gpui::test]
+    fn inspector_picks_content_below_idle_layers(cx: &mut TestAppContext) {
+        let picked = Rc::new(std::cell::RefCell::new(None));
+        cx.update(|cx| {
+            crate::init(cx);
+            let picked = picked.clone();
+            cx.set_inspector_renderer(Box::new(move |inspector, _, _| {
+                *picked.borrow_mut() = inspector
+                    .active_element_id()
+                    .map(|id| format!("{:?}", id.path.global_id));
+                div().into_any_element()
+            }));
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| PickTarget);
+            crate::Root::new(view, window, cx)
+        });
+        cx.simulate_resize(size(px(800.), px(600.)));
+        cx.update(|window, cx| {
+            window.toggle_inspector(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_mouse_move(
+            gpui::point(px(100.), px(300.)),
+            None,
+            gpui::Modifiers::none(),
+        );
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_mouse_move(
+            gpui::point(px(100.), px(310.)),
+            None,
+            gpui::Modifiers::none(),
+        );
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let picked = picked.borrow().clone().expect("an element is picked");
+        assert!(picked.contains("pick-target"), "picked {picked}");
     }
 }
