@@ -385,6 +385,7 @@ fn comment_row(
                                 .debug_selector(|| "live-comment-delete".into())
                                 .child(tr(keys::BOX_DELETE))
                         })
+                        .accessibility_label(tr(keys::BOX_DELETE))
                         .on_click(move |_, _, cx| {
                             let _ = delete.update(cx, |this, cx| {
                                 this.ask_delete_live_comment(message_id, sender, cx);

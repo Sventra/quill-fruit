@@ -451,6 +451,7 @@ fn attribute_pill(
                 let owner = owner.clone();
                 let id = row.id;
                 let shown = row.clone();
+                let label = format!("{} {}", row.name, group_digits(i64::from(row.count)));
                 menu = menu.item(
                     PopupMenuItem::element(move |_, _| {
                         div()
@@ -465,6 +466,7 @@ fn attribute_pill(
                                     .child(group_digits(i64::from(shown.count))),
                             )
                     })
+                    .accessibility_label(label)
                     .checked(filter.is_checked(id))
                     .on_click(move |_, _, cx| {
                         let _ = owner.update(cx, |this, cx| {

@@ -117,6 +117,10 @@ impl QuillApp {
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 let value = value.clone();
                 let owner = owner.clone();
+                let label = match &value {
+                    Some(value) => format!("{} {value}", tr(keys::MANAGE_MESSAGES_TTL_MENU)),
+                    None => tr(keys::MANAGE_MESSAGES_TTL_MENU).to_string(),
+                };
                 menu.item(
                     PopupMenuItem::element(move |_, cx| {
                         h_flex()
@@ -129,6 +133,7 @@ impl QuillApp {
                                 div().text_color(cx.theme().muted_foreground).child(value)
                             }))
                     })
+                    .accessibility_label(label)
                     .icon(IconName::Timer)
                     .on_click(move |_, window, cx| {
                         let _ = owner.update(cx, |this, cx| {

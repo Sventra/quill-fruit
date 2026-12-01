@@ -57,21 +57,29 @@ pub(super) fn fragment_note_menu(
     url: String,
     app: WeakEntity<QuillApp>,
 ) -> PopupMenu {
-    menu.separator().item(PopupMenuItem::element(move |_, cx| {
-        div()
-            .w(px(220.))
-            .text_xs()
-            .text_color(muted)
-            .child(text_with_link(
-                "fragment-phone-note",
-                tr(keys::Q_PEOPLE_THIS_NUMBER_IS_NOT_TIED),
-                tr(keys::INFO_MOBILE_CONTEXT_MENU_FRAGMENT_ABOUT_LINK),
-                ".",
-                url.clone(),
-                app.clone(),
-                cx,
-            ))
-    }))
+    let label = format!(
+        "{} {}.",
+        tr(keys::Q_PEOPLE_THIS_NUMBER_IS_NOT_TIED),
+        tr(keys::INFO_MOBILE_CONTEXT_MENU_FRAGMENT_ABOUT_LINK)
+    );
+    menu.separator().item(
+        PopupMenuItem::element(move |_, cx| {
+            div()
+                .w(px(220.))
+                .text_xs()
+                .text_color(muted)
+                .child(text_with_link(
+                    "fragment-phone-note",
+                    tr(keys::Q_PEOPLE_THIS_NUMBER_IS_NOT_TIED),
+                    tr(keys::INFO_MOBILE_CONTEXT_MENU_FRAGMENT_ABOUT_LINK),
+                    ".",
+                    url.clone(),
+                    app.clone(),
+                    cx,
+                ))
+        })
+        .accessibility_label(label),
+    )
 }
 
 fn now_week_minute() -> u32 {
