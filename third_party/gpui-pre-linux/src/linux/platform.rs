@@ -1,6 +1,3 @@
-// Modified by the Quill project (2026) from gpui-pre-linux 0.3.9 (Apache-2.0):
-// the event loop drains xcb's event queue before it sleeps.
-// See third_party/gpui-pre-linux/QUILL-CHANGES.md.
 use std::{
     cell::RefCell,
     env,
@@ -72,6 +69,7 @@ pub(crate) struct PlatformHandlers {
     pub(crate) will_open_app_menu: Option<Box<dyn FnMut()>>,
     pub(crate) validate_app_menu_command: Option<Box<dyn FnMut(&dyn Action) -> bool>>,
     pub(crate) keyboard_layout_change: Option<Box<dyn FnMut()>>,
+    pub(crate) text_scale_factor_change: Option<Box<dyn FnMut()>>,
     pub(crate) system_sleep: Option<Box<dyn FnMut()>>,
     pub(crate) system_wake: Option<Box<dyn FnMut()>>,
     pub(crate) power_mode_change: Option<Box<dyn FnMut()>>,
@@ -97,6 +95,7 @@ pub(crate) struct LinuxCommon {
     pub(crate) appearance: WindowAppearance,
     pub(crate) auto_hide_scrollbars: bool,
     pub(crate) button_layout: WindowButtonLayout,
+    pub(crate) text_scale_factor: f32,
     pub(crate) callbacks: PlatformHandlers,
     pub(crate) signal: LoopSignal,
     pub(crate) menus: Vec<OwnedMenu>,
@@ -147,6 +146,7 @@ impl LinuxCommon {
             appearance: WindowAppearance::Light,
             auto_hide_scrollbars: false,
             button_layout: WindowButtonLayout::linux_default(),
+            text_scale_factor: 1.0,
             callbacks,
             signal,
             menus: Vec::new(),
@@ -672,18 +672,7 @@ impl Platform for LinuxPlatform {
             .take()
             .expect("App is already running");
         event_loop
-            .run(None, &mut (), |_| {
-                self.apply_pending_mode();
-                // Quill: X11 requests made by any callback, not only by a
-                // runnable, can read events into xcb's queue, where they don't
-                // wake the loop. Drain it once per round, before the loop
-                // sleeps: an idle X11 window has no periodic timer that would
-                // pick them up (third_party/gpui-pre-linux/QUILL-CHANGES.md).
-                let drain = self.with_common(|common| common.after_runnable.clone());
-                if let Some(drain) = drain {
-                    drain();
-                }
-            })
+            .run(None, &mut (), |_| self.apply_pending_mode())
             .log_err();
 
         let quit = self.with_common(|common| common.callbacks.quit.take());
@@ -1166,6 +1155,14 @@ impl Platform for LinuxPlatform {
 
     fn button_layout(&self) -> Option<WindowButtonLayout> {
         Some(self.with_common(|common| common.button_layout))
+    }
+
+    fn text_scale_factor(&self) -> f32 {
+        self.with_common(|common| common.text_scale_factor)
+    }
+
+    fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {
+        self.with_common(|common| common.callbacks.text_scale_factor_change = Some(callback));
     }
 
     fn register_url_scheme(&self, _: &str) -> Task<anyhow::Result<()>> {
@@ -1692,7 +1689,7 @@ pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::Comp
 
     fn read_sysfs_hex_id(path: &str) -> Option<u32> {
         let content = std::fs::read_to_string(path).ok()?;
-        let trimmed = content.trim().strip_prefix("0x").unwrap_or(content.trim());
+        let trimmed = content.trim().trim_prefix("0x");
         u32::from_str_radix(trimmed, 16).ok()
     }
 
