@@ -1,5 +1,3 @@
-// Modified by the Quill project (2026) from gpui-base 0.7.3 (Apache-2.0):
-// formatting spans in the input engine. See third_party/gpui-base/QUILL-CHANGES.md.
 /// WrapMap: Soft-wrapping layer (Buffer → Wrap rows).
 ///
 /// This module wraps the existing TextWrapper and provides:
@@ -12,7 +10,7 @@ use gpui::{App, Font, Pixels};
 use ropey::Rope;
 
 use super::fold_map::FoldMap;
-use super::text_wrapper::{LineItem, TextWrapper, WrapDisplayPoint, WrappingIndent};
+use super::text_wrapper::{FontSpan, LineItem, TextWrapper, WrapDisplayPoint, WrappingIndent};
 use super::{BufferPoint, WrapPoint};
 use crate::input::RopeExt;
 
@@ -110,27 +108,13 @@ impl WrapMap {
         cx: &mut App,
     ) {
         self.wrapper.adjust_inline_metrics(range, new_text.len());
+        self.wrapper.adjust_font_spans(range, new_text.len());
         // Before the first layout the font is still the window default; layout shapes it all.
         if !self.wrapper.is_prepared() {
             self.wrapper.set_default_text(changed_text);
             return;
         }
         self.wrapper.update(changed_text, range, new_text, cx);
-    }
-
-    /// Install span fonts without wrapping anything (Quill patch).
-    pub(super) fn stage_span_fonts(&mut self, fonts: crate::input::text_spans::SpanFonts) {
-        self.wrapper.stage_span_fonts(fonts);
-    }
-
-    /// Install the font changes of formatting spans (Quill patch).
-    pub(super) fn set_span_fonts(
-        &mut self,
-        fonts: crate::input::text_spans::SpanFonts,
-        rewrap: crate::input::text_spans::SpanRewrap,
-        cx: &mut App,
-    ) {
-        self.wrapper.set_span_fonts(fonts, rewrap, cx);
     }
 
     /// Update layout parameters (wrap width or font)
@@ -140,6 +124,10 @@ impl WrapMap {
         cx: &mut App,
     ) {
         self.wrapper.set_inline_metrics(metrics, cx);
+    }
+
+    pub(super) fn set_font_spans(&mut self, spans: std::rc::Rc<[FontSpan]>, cx: &mut App) {
+        self.wrapper.set_font_spans(spans, cx);
     }
 
     pub(super) fn on_layout_changed(&mut self, wrap_width: Option<Pixels>, cx: &mut App) {
@@ -159,10 +147,6 @@ impl WrapMap {
     /// See [`super::DisplayMap::prepare_wrap_width`].
     pub(super) fn prepare_wrap_width(&mut self, wrap_width: Pixels) {
         self.wrapper.prepare_wrap_width(wrap_width);
-    }
-
-    pub(super) fn text_style(&self) -> (&Font, Pixels) {
-        self.wrapper.text_style()
     }
 
     /// Set font parameters

@@ -495,7 +495,13 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
             value: node.value().map(|value| value.to_owned().into()),
             bounds,
             visible: false,
-            focused: None,
+            // Read focus here as well as in `paint`: a hidden ancestor (for
+            // example a close button revealed on hover) skips painting its
+            // children, yet the element keeps its focus binding.
+            focused: self
+                .focus
+                .as_ref()
+                .map(|focus| focus.contains_focused(window, cx)),
             focus_action: node.supports_action(gpui::accesskit::Action::Focus),
             disabled: node.is_disabled().then_some(true),
             label: node.label().map(|label| label.to_owned().into()),
@@ -573,9 +579,6 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
     }
     fn a11y_role(&self) -> Option<gpui::Role> {
         self.inner.a11y_role()
-    }
-    fn a11y_tag(&self) -> Option<gpui::SharedString> {
-        self.inner.a11y_tag()
     }
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         self.inner.write_a11y_info(node);
