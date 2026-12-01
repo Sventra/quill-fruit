@@ -29,8 +29,8 @@ use crate::{
         RopeExt as _,
         blink_cursor::CURSOR_WIDTH,
         display_map::{
-            BidiLine, FontSpan, InputLine, LineLayout, LineWindow, Paragraph,
-            fragment_from_shaped, mirror_neutral_run, starts_rtl,
+            BidiLine, FontSpan, InputLine, LineLayout, LineWindow, Paragraph, fragment_from_shaped,
+            mirror_neutral_run, starts_rtl,
         },
     },
 };
