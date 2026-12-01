@@ -162,7 +162,7 @@ impl Element for Popover {
                 .occlude()
                 .font_family(cx.theme().font_family.clone())
                 .text_sm()
-                .popover_style(cx)
+                .popover_style(window, cx)
                 .shadow_md()
                 .w(max_width)
                 .max_h(max_height)
