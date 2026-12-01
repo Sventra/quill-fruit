@@ -289,8 +289,9 @@ impl Element for UniformList {
             |style, window, cx| match self.sizing_behavior {
                 ListSizingBehavior::Infer => {
                     window.with_text_style(style.text_style().cloned(), |window| {
-                        window.request_measured_layout(
+                        window.request_keyed_measured_layout(
                             style,
+                            (item_size, max_items),
                             move |known_dimensions, available_space, _window, _cx| {
                                 let desired_height = item_size.height * max_items;
                                 let width = known_dimensions.width.unwrap_or(match available_space
@@ -375,12 +376,7 @@ impl Element for UniformList {
                 item: padded_bounds.size,
                 contents: content_size,
             });
-            let deferred = handle.deferred_scroll_to_item.take();
-            // Quill: a jump to an item ends a wheel glide.
-            if deferred.is_some() {
-                handle.base_handle.wheel_glider().stop();
-            }
-            deferred
+            handle.deferred_scroll_to_item.take()
         });
 
         self.interactivity.prepaint(
@@ -497,7 +493,7 @@ impl Element for UniformList {
                         (self.render_items)(visible_range.clone(), window, cx)
                     };
 
-                    let content_mask = ContentMask::rect(bounds);
+                    let content_mask = ContentMask { bounds };
                     window.with_content_mask(Some(content_mask), |window| {
                         for (mut item, ix) in items.into_iter().zip(visible_range.clone()) {
                             let item_top = item_height_f64 * ix as f64 - scroll_top;

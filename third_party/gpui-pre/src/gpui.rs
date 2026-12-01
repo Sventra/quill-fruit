@@ -39,7 +39,6 @@ mod geometry;
 mod gestures;
 mod global;
 mod input;
-mod input_rate;
 mod inspector;
 mod interactive;
 mod key_dispatch;
@@ -60,7 +59,6 @@ mod taffy;
 mod text_system;
 mod util;
 mod view;
-mod wheel_glide;
 mod window;
 
 #[cfg(feature = "profiler")]
@@ -152,7 +150,6 @@ pub use taffy::{AvailableSpace, LayoutId};
 pub use text_system::*;
 pub use util::{FutureExt, Timeout};
 pub use view::*;
-pub use wheel_glide::*;
 pub use window::*;
 
 #[cfg(not(target_family = "wasm"))]

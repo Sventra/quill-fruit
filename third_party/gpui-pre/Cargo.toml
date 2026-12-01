@@ -12,8 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre"
-version = "0.3.14"
-authors = ["Nathan Sobo <nathan@zed.dev>"]
+version = "0.3.15"
 build = "build.rs"
 publish = true
 autolib = false
@@ -21,7 +20,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Zed's GPU-accelerated UI framework (gpui-pre snapshot of zed@f126950)"
+description = "Zed's GPU-accelerated UI framework (gpui-pre snapshot of zed@a36d485)"
 homepage = "https://gpui.rs"
 readme = "README.md"
 keywords = [
@@ -48,7 +47,7 @@ ignored-paths = [
 [package.metadata.gpui-pre]
 zed-crate = "gpui"
 zed-version = "0.2.2"
-zed-rev = "f126950f9d3b62666f97437ae5d4ccac2272c4db"
+zed-rev = "a36d4850f3c087bfef8a3552e2e15d72d97efdf4"
 
 [features]
 bench = ["bench-support"]
@@ -99,9 +98,14 @@ path = "src/gpui.rs"
 name = "action_macros"
 path = "tests/action_macros.rs"
 
+[[test]]
+name = "eq_hash"
+path = "tests/eq_hash.rs"
+
 [dependencies.accesskit]
-version = "0.24.0"
+version = "0.25.2"
 features = ["enumn"]
+package = "accesskit"
 
 [dependencies.anyhow]
 version = "1.0.86"
@@ -113,7 +117,7 @@ version = "4.7"
 version = "0.3"
 
 [dependencies.bench_metrics]
-version = "=0.3.14"
+version = "=0.3.15"
 optional = true
 package = "gpui-pre-bench-metrics"
 
@@ -129,7 +133,7 @@ features = [
 default-features = true
 
 [dependencies.collections]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-collections"
 
 [dependencies.criterion]
@@ -161,15 +165,15 @@ version = "7.7.1"
 optional = true
 
 [dependencies.gpui_macros]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-macros"
 
 [dependencies.gpui_shared_string]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-shared-string"
 
 [dependencies.gpui_util]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-util"
 
 [dependencies.hdrhistogram]
@@ -181,7 +185,7 @@ default-features = false
 version = "0.9.2"
 
 [dependencies.http_client]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-http-client"
 
 [dependencies.icu_segmenter]
@@ -266,7 +270,7 @@ default-features = false
 version = "0.6"
 
 [dependencies.refineable]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-refineable"
 
 [dependencies.regex]
@@ -278,7 +282,7 @@ features = [
 default-features = true
 
 [dependencies.resvg]
-version = "0.46.0"
+version = "0.49"
 features = [
     "text",
     "system-fonts",
@@ -288,7 +292,7 @@ features = [
 default-features = false
 
 [dependencies.scheduler]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-scheduler"
 
 [dependencies.schemars]
@@ -345,7 +349,7 @@ version = "0.28"
 features = ["derive"]
 
 [dependencies.sum_tree]
-version = "=0.3.14"
+version = "=0.3.15"
 package = "gpui-pre-sum-tree"
 
 [dependencies.taffy]
@@ -365,13 +369,10 @@ default-features = false
 version = "2.0.12"
 
 [dependencies.tiny-skia-path]
-version = "0.11"
+version = "0.12"
 
 [dependencies.ttf-parser]
 version = "0.25"
-
-[dependencies.unicode-bidi]
-version = "0.3.18"
 
 [dependencies.unicode-segmentation]
 version = "1.10"
@@ -380,7 +381,8 @@ version = "1.10"
 version = "2.2"
 
 [dependencies.usvg]
-version = "0.46.0"
+version = "0.49"
+features = ["svgz"]
 default-features = false
 
 [dependencies.uuid]
@@ -501,6 +503,9 @@ features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_WindowsProgramming",
 ]
+
+[lints.cargo]
+unused_dependencies = "allow"
 
 [lints.clippy]
 dbg_macro = "deny"
