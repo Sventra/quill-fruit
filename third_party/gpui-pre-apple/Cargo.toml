@@ -33,7 +33,7 @@ zed-rev = "a36d4850f3c087bfef8a3552e2e15d72d97efdf4"
 
 [features]
 bench-support = ["gpui/bench-support"]
-default = []
+default = ["runtime_shaders"]
 font-kit = [
     "dep:font-kit",
     "dep:core-text",
@@ -223,6 +223,7 @@ features = [
     "std",
     "block2",
     "dispatch2",
+    "objc2-core-foundation",
     "MTLAllocation",
     "MTLBlitCommandEncoder",
     "MTLBuffer",
@@ -248,9 +249,9 @@ version = "0.3.2"
 features = [
     "std",
     "CALayer",
+    "CAMetalDisplayLink",
     "CAMetalLayer",
     "objc2-metal",
-    "CADisplayLink",
     "objc2-core-foundation",
     "objc2-core-graphics",
     "objc2-metal",
