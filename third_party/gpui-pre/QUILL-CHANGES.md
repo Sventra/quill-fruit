@@ -2,7 +2,7 @@
 
 This directory is gpui-pre 0.3.15 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), GPUI's core, used through `[patch.crates-io]` in Quill's
-`Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.15 registry copy" added the registry copy without its
+`Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.15 registry copy of gpui-pre" added the registry copy without its
 `examples/` directory and their `[[example]]` tables (and without the
 registry's `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig` and
 `Cargo.lock`), so `git diff <that commit> -- third_party/gpui-pre` shows every
