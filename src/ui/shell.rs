@@ -650,9 +650,17 @@ where
     }
 }
 
-/// Plain GPUI text does not become an accessible name. Use this for every
-/// dialog title so its visible heading is also available to screen readers.
-pub(crate) fn dialog_title(title: impl Into<SharedString>) -> Stateful<Div> {
+/// A dialog's title, for `Dialog::title`. The kit names the dialog after a
+/// plain-text title, so a screen reader announces the name when the dialog
+/// opens; a title built from elements leaves the dialog unnamed.
+pub(crate) fn dialog_title(title: impl Into<SharedString>) -> SharedString {
+    title.into()
+}
+
+/// A dialog's title inside a header the dialog composes itself (a back
+/// button, a step name). Plain GPUI text does not become an accessible name,
+/// so the heading carries the text as its label.
+pub(crate) fn dialog_heading(title: impl Into<SharedString>) -> Stateful<Div> {
     let title = title.into();
     div()
         .id("quill-dialog-title")

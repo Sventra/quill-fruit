@@ -91,7 +91,7 @@ fn dialog_with(
     let body = Rc::new(Cell::new(Some(body)));
     dialog
         .overlay(true)
-        .title(div().pr_6().child(super::shell::dialog_title(title)))
+        .title(div().pr_6().child(super::shell::dialog_heading(title)))
         .content(super::shell::scrollable_dialog_content(
             move |content, _, _| {
                 let body = body.take().unwrap_or_else(|| div().into_any_element());

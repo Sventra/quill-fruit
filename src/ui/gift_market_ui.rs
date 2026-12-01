@@ -460,7 +460,7 @@ impl QuillApp {
                         .items_center()
                         .justify_between()
                         .gap_2()
-                        .child(crate::ui::shell::dialog_title(view.title))
+                        .child(crate::ui::shell::dialog_heading(view.title))
                         // Clear of the kit's close button in the corner.
                         .when_some(view.title_action, |row, action| {
                             row.child(div().mr_6().child(action))
