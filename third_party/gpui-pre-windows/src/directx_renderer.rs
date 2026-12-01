@@ -1,3 +1,9 @@
+// Modified by the Quill project (2026) from gpui-pre-windows 0.3.9 (Apache-2.0):
+// drawing returns an error instead of panicking when device-loss recovery
+// failed, and every recovery attempt keeps DirectComposition; HDR stills and the scRGB
+// swap chain (`hdr_surfaces`); NV12 video surfaces (`yuv_surfaces`); shaders shared
+// by every window on a device (`shared_shaders`); backdrop glass
+// (`backdrop_glass`). See third_party/gpui-pre-windows/QUILL-CHANGES.md.
 use std::{
     ops::Range,
     slice,
@@ -21,12 +27,24 @@ use windows::{
 };
 
 use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
+use backdrop_glass::{Glass, GlassDrawn, LensState};
+use hdr_surfaces::{HdrSurfaces, OutputMode};
+use yuv_surfaces::YuvSurfaces;
 use crate::*;
 use gpui::*;
 
 pub(crate) const DISABLE_DIRECT_COMPOSITION: &str = "GPUI_DISABLE_DIRECT_COMPOSITION";
 const RENDER_TARGET_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
+
+#[path = "backdrop_glass.rs"]
+mod backdrop_glass;
+#[path = "hdr_surfaces.rs"]
+mod hdr_surfaces;
+#[path = "yuv_surfaces.rs"]
+mod yuv_surfaces;
+#[path = "snapshots.rs"]
+mod snapshots;
 
 pub(crate) struct FontInfo {
     pub gamma_ratios: [f32; 4],
@@ -43,7 +61,15 @@ pub(crate) struct DirectXRenderer {
     globals: DirectXGlobalElements,
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
+    /// Quill: fixed at creation. Upstream re-derived it from `direct_composition` on each
+    /// device-loss attempt, so every retry after a failed one lost DirectComposition.
+    disable_direct_composition: bool,
     font_info: &'static FontInfo,
+    /// Quill: what the swap chain holds (see `hdr_surfaces`).
+    output: OutputMode,
+    /// Quill: switching to HDR output failed; not retried until the window
+    /// releases it.
+    hdr_failed: bool,
 
     width: u32,
     height: u32,
@@ -53,6 +79,28 @@ pub(crate) struct DirectXRenderer {
     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
     /// meaning we lost all the allocated gpu textures and scene resources.
     skip_draws: bool,
+    /// QUILL: snapshot textures lost with the device, for
+    /// `PlatformWindow::take_snapshot_losses` (the pool keeps the rest).
+    snapshot_losses: gpui::SnapshotLosses,
+}
+
+/// QUILL: what a recording draws into.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameKind {
+    /// The swap chain's buffer: glass, the output mode, the end of the
+    /// frame for video surfaces.
+    Frame,
+    /// A snapshot's texture (`snapshots.rs`), ahead of the frame: no glass,
+    /// SDR output, and the frame still to come.
+    Snapshot,
+}
+
+/// QUILL: the target, depth and viewport a recording binds.
+struct DrawTarget {
+    target: ID3D11RenderTargetView,
+    depth: Option<ID3D11DepthStencilView>,
+    viewport: D3D11_VIEWPORT,
+    kind: FrameKind,
 }
 
 /// Direct3D objects
@@ -90,6 +138,14 @@ struct DirectXRenderPipelines {
     mono_sprites: PipelineState<MonochromeSprite>,
     subpixel_sprites: PipelineState<SubpixelSprite>,
     poly_sprites: PipelineState<PolychromeSprite>,
+    hdr_surfaces: HdrSurfaces,
+    /// Quill: `None` when the NV12 pipeline couldn't be made (this window
+    /// then refuses NV12 frames).
+    yuv_surfaces: Option<YuvSurfaces>,
+    /// Quill: backdrop glass, built on the first frame with glass.
+    lenses: LensState,
+    /// QUILL: snapshot textures (`snapshots.rs`), dropped with the device.
+    snapshots: snapshots::Snapshots,
 }
 
 struct DirectXGlobalElements {
@@ -174,8 +230,12 @@ impl DirectXRenderer {
         let direct_composition = if disable_direct_composition {
             None
         } else {
-            let composition = DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), hwnd)
-                .context("Creating DirectComposition")?;
+            let dxgi_device = devices
+                .dxgi_device
+                .as_ref()
+                .context("missing DXGI device for DirectComposition")?;
+            let composition =
+                DirectComposition::new(dxgi_device, hwnd).context("Creating DirectComposition")?;
             composition
                 .set_swap_chain(&resources.swap_chain)
                 .context("Setting swap chain for DirectComposition")?;
@@ -190,10 +250,14 @@ impl DirectXRenderer {
             globals,
             pipelines,
             direct_composition,
+            disable_direct_composition,
             font_info: Self::get_font_info(),
+            output: OutputMode::SDR,
+            hdr_failed: false,
             width: 1,
             height: 1,
             skip_draws: false,
+            snapshot_losses: gpui::SnapshotLosses::None,
         })
     }
 
@@ -201,48 +265,44 @@ impl DirectXRenderer {
         self.atlas.clone()
     }
 
-    fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32) -> Result<()> {
-        let resources = self.resources.as_ref().expect("resources missing");
+    fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32, target: &DrawTarget) -> Result<()> {
+        // Quill: errors instead of upstream's `expect`/`unwrap`; a renderer whose device-loss
+        // recovery failed has no resources or devices.
         let device_context = &self
             .devices
             .as_ref()
-            .expect("devices missing")
+            .context("devices missing")?
             .device_context;
         update_buffer(
             device_context,
-            self.globals.global_params_buffer.as_ref().unwrap(),
+            self.globals
+                .global_params_buffer
+                .as_ref()
+                .context("missing global params buffer")?,
             &[GlobalParams {
                 gamma_ratios: self.font_info.gamma_ratios,
-                viewport_size: [resources.viewport.Width, resources.viewport.Height],
+                viewport_size: [target.viewport.Width, target.viewport.Height],
                 grayscale_enhanced_contrast: self.font_info.grayscale_enhanced_contrast,
                 subpixel_enhanced_contrast: self.font_info.subpixel_enhanced_contrast,
                 is_bgr: self.font_info.is_bgr as u32,
                 depth_scale,
-                _pad: [0; 2],
+                // QUILL: a snapshot holds SDR colour, like an atlas image.
+                hdr_output: (self.output.hdr && target.kind == FrameKind::Frame) as u32,
+                output_scale: self.output.scale,
             }],
         )?;
+        let depth = target.depth.as_ref().context("missing depth stencil view")?;
         unsafe {
-            device_context.ClearRenderTargetView(
-                resources
-                    .render_target_view
-                    .as_ref()
-                    .context("missing render target view")?,
-                clear_color,
-            );
-            device_context.ClearDepthStencilView(
-                resources
-                    .depth_stencil_view
-                    .as_ref()
-                    .context("missing depth stencil view")?,
-                D3D11_CLEAR_DEPTH.0,
-                0.0,
-                0,
-            );
+            device_context.ClearRenderTargetView(&target.target, clear_color);
+            device_context.ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH.0, 0.0, 0);
+            // QUILL: no depth view in a frame drawn without the opaque
+            // pre-pass (a zero scale): every depth test then passes, as it
+            // does after a lens batch rebinds the target alone.
             device_context.OMSetRenderTargets(
-                Some(slice::from_ref(&resources.render_target_view)),
-                resources.depth_stencil_view.as_ref(),
+                Some(&[Some(target.target.clone())]),
+                if depth_scale > 0.0 { Some(depth) } else { None },
             );
-            device_context.RSSetViewports(Some(slice::from_ref(&resources.viewport)));
+            device_context.RSSetViewports(Some(slice::from_ref(&target.viewport)));
             device_context
                 .VSSetConstantBuffers(0, Some(slice::from_ref(&self.globals.global_params_buffer)));
             device_context
@@ -253,22 +313,19 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    fn discard_depth_buffer(&self) -> Option<()> {
+    fn discard_depth_buffer(&self, target: &DrawTarget) -> Option<()> {
         let context1 = self.devices.as_ref()?.device_context1.as_ref()?;
-        let depth_stencil_view = self.resources.as_ref()?.depth_stencil_view.as_ref()?;
+        let depth_stencil_view = target.depth.as_ref()?;
         unsafe { context1.DiscardView(depth_stencil_view) };
         Some(())
     }
 
     #[inline]
     fn present(&mut self) -> Result<()> {
-        let result = unsafe {
-            self.resources
-                .as_ref()
-                .expect("resources missing")
-                .swap_chain
-                .Present(0, DXGI_PRESENT(0))
-        };
+        // Quill: an error instead of upstream's `expect` (see `pre_draw`).
+        let resources = self.resources.as_ref().context("resources missing")?;
+        // SAFETY: the swap chain belongs to this renderer's live resources.
+        let result = unsafe { resources.swap_chain.Present(0, DXGI_PRESENT(0)) };
         result.ok().context("Presenting swap chain failed")
     }
 
@@ -280,7 +337,7 @@ impl DirectXRenderer {
     }
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
-        let disable_direct_composition = self.direct_composition.is_none();
+        let disable_direct_composition = self.disable_direct_composition;
 
         unsafe {
             #[cfg(debug_assertions)]
@@ -304,6 +361,8 @@ impl DirectXRenderer {
             self.direct_composition.take();
             self.devices.take();
         }
+        // QUILL: the snapshot textures go with the device.
+        self.snapshot_losses = gpui::SnapshotLosses::All;
 
         let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
             .context("Recreating DirectX devices")?;
@@ -323,8 +382,11 @@ impl DirectXRenderer {
         let direct_composition = if disable_direct_composition {
             None
         } else {
-            let composition =
-                DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd)?;
+            let dxgi_device = devices
+                .dxgi_device
+                .as_ref()
+                .context("missing DXGI device for DirectComposition")?;
+            let composition = DirectComposition::new(dxgi_device, self.hwnd)?;
             composition.set_swap_chain(&resources.swap_chain)?;
             Some(composition)
         };
@@ -343,6 +405,8 @@ impl DirectXRenderer {
         self.globals = globals;
         self.pipelines = pipelines;
         self.direct_composition = direct_composition;
+        // The new swap chain is 8-bit; the next frame switches again if needed.
+        self.output = OutputMode::SDR;
         self.skip_draws = true;
         Ok(())
     }
@@ -352,11 +416,15 @@ impl DirectXRenderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
+        // QUILL: the frame's snapshots first; while recovering they can't
+        // be drawn, and every texture counts as lost.
+        self.draw_snapshot_scenes(scene);
         if self.skip_draws {
             // skip drawing this frame, we just recovered from a device lost event
             // and so likely do not have the textures anymore that are required for drawing
             return Ok(());
         }
+        self.sync_output_mode();
         self.render(scene, background_appearance)?;
         self.present()
     }
@@ -371,23 +439,62 @@ impl DirectXRenderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
-        let depth_scale = quad_depth_scale(scene.quads.len());
-        self.pre_draw(
-            &match background_appearance {
-                WindowBackgroundAppearance::Opaque => [1.0f32; 4],
-                _ => [0.0f32; 4],
-            },
-            depth_scale,
-        )?;
+        let resources = self.resources.as_ref().context("resources missing")?;
+        let target = DrawTarget {
+            target: resources
+                .render_target_view
+                .clone()
+                .context("missing render target view")?,
+            depth: resources.depth_stencil_view.clone(),
+            viewport: resources.viewport,
+            kind: FrameKind::Frame,
+        };
+        let clear = match background_appearance {
+            WindowBackgroundAppearance::Opaque => self.output.opaque_clear(),
+            _ => [0.0f32; 4],
+        };
+        self.record(scene, &clear, &target)
+    }
+
+    /// QUILL: clears `target` and encodes every primitive batch of `scene`
+    /// into it: the frame (`render`) or a snapshot (`snapshots.rs`).
+    fn record(&mut self, scene: &Scene, clear: &[f32; 4], target: &DrawTarget) -> Result<()> {
+        let frame = target.kind == FrameKind::Frame;
+        // QUILL: a frame with lenses draws without the opaque pre-pass and
+        // without depth (`pre_draw`). A lens batch rebinds the target, and
+        // opaque quads drawn ahead would show in the glass's backdrop before
+        // their turn. A zero depth scale keeps the quad pass from culling them.
+        let depth_scale = if scene.lenses.is_empty() {
+            quad_depth_scale(scene.quads.len())
+        } else {
+            0.0
+        };
+        self.pre_draw(clear, depth_scale, target)?;
         self.upload_scene_buffers(scene)?;
+        // QUILL: the frame's slots, planned before anything is drawn. What
+        // the atlas holds counts as unknown until every batch drew as
+        // planned. A snapshot draws no glass (a capture never holds a lens)
+        // and leaves the frame's slots alone.
+        let glass = if frame {
+            let glass = self.plan_glass(scene);
+            self.pipelines.lenses.forget();
+            glass
+        } else {
+            None
+        };
+        let mut glass_drawn = GlassDrawn::AsPlanned;
 
         let annotation = self
             .devices
             .as_ref()
             .and_then(|devices| devices.annotation.clone())
             .filter(|annotation| unsafe { annotation.GetStatus().as_bool() });
+        // Quill: the NV12 frames this frame draws keep their textures.
+        if let Some(yuv) = self.pipelines.yuv_surfaces.as_mut() {
+            yuv.begin_frame(&scene.surfaces);
+        }
 
-        if !scene.quads.is_empty() {
+        if !scene.quads.is_empty() && depth_scale > 0.0 {
             let _annotation = annotation.as_ref().map(|annotation| {
                 Annotation::new(
                     annotation,
@@ -407,10 +514,10 @@ impl DirectXRenderer {
             // Quad shaders assign each quad its own depth.
             // In every other batch type, the depth is fixed to the position of the quad cursor.
             if matches!(&batch, PrimitiveBatch::Quads(_)) {
-                self.set_viewport_depth_range(0.0, 1.0)?;
+                self.set_viewport_depth_range(&target.viewport, 0.0, 1.0)?;
             } else {
                 let depth = quad_depth(quad_cursor, depth_scale);
-                self.set_viewport_depth_range(depth, depth)?;
+                self.set_viewport_depth_range(&target.viewport, depth, depth)?;
             }
 
             match batch {
@@ -440,6 +547,26 @@ impl DirectXRenderer {
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
+                PrimitiveBatch::Snapshots(range) => self.draw_snapshots(scene, range),
+                // Quill: glass copies and blurs what is under it
+                // (`backdrop_glass`); else the batch draws as its fallback
+                // quads, uploaded after the scene's own.
+                PrimitiveBatch::Lenses(range) => {
+                    let lenses = scene.lenses.get(range.clone()).unwrap_or_default();
+                    let drawn = self
+                        .draw_lenses(glass.as_ref(), lenses, range.clone())
+                        .unwrap_or_else(|error| {
+                            log::error!("glass draws flat: {error:#}");
+                            Glass::Flat
+                        });
+                    match drawn {
+                        Glass::Drawn => Ok(()),
+                        Glass::Flat => {
+                            glass_drawn = GlassDrawn::Flat;
+                            self.draw_quads(scene.quads.len() + range.start, range.len())
+                        }
+                    }
+                }
             }
             .with_context(|| {
                 format!(
@@ -456,7 +583,26 @@ impl DirectXRenderer {
                 )
             })?;
         }
-        self.discard_depth_buffer();
+        self.discard_depth_buffer(target);
+        if !frame {
+            return Ok(());
+        }
+        // Quill: video textures not drawn lately go, and a frame without
+        // surfaces frees every surface texture (the viewer closed), so they
+        // never outlive what's on screen.
+        if let Some(yuv) = self.pipelines.yuv_surfaces.as_mut() {
+            yuv.end_frame();
+        }
+        self.pipelines.lenses.release_idle_atlas(scene.lenses.len());
+        if let (Some(glass), GlassDrawn::AsPlanned) = (&glass, glass_drawn) {
+            self.pipelines.lenses.keep(glass);
+        }
+        if scene.surfaces.is_empty() {
+            self.pipelines.hdr_surfaces.release();
+            if let Some(yuv) = self.pipelines.yuv_surfaces.as_mut() {
+                yuv.release();
+            }
+        }
         Ok(())
     }
 
@@ -465,7 +611,9 @@ impl DirectXRenderer {
     /// goes through MetalRenderer; this is the Windows analogue). Draws into
     /// the existing render target, copies it into a `D3D11_USAGE_STAGING`
     /// texture, maps it, and converts BGRA to RGBA.
-    #[cfg(feature = "test-support")]
+    ///
+    /// Quill: built in every configuration; it backs `Window::capture_frame`
+    /// (the next frame draws the render target again before presenting).
     pub(crate) fn render_to_image(
         &mut self,
         scene: &Scene,
@@ -477,6 +625,11 @@ impl DirectXRenderer {
         anyhow::ensure!(
             !self.skip_draws,
             "render_to_image unavailable while recovering from a lost device"
+        );
+        // Quill: the readback below is 8-bit only.
+        anyhow::ensure!(
+            !self.output.hdr,
+            "render_to_image unavailable while the swap chain is HDR"
         );
         self.render(scene, background_appearance)?;
 
@@ -492,6 +645,16 @@ impl DirectXRenderer {
         // A CPU-readable copy of the render target.
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { render_target.GetDesc(&mut desc) };
+        // Quill: `CopyResource` into the single-sample staging texture needs
+        // a single-sample source. The render target is buffer 0 of the
+        // flip-model swap chain, created with one sample (flip model allows
+        // no other); only path rasterization uses MSAA, in its own texture.
+        // Refuse rather than copy if that ever changes.
+        anyhow::ensure!(
+            desc.SampleDesc.Count == 1,
+            "render_to_image needs a single-sample render target, not {} samples",
+            desc.SampleDesc.Count
+        );
         let width = desc.Width;
         let height = desc.Height;
         let staging_desc = D3D11_TEXTURE2D_DESC {
@@ -538,14 +701,18 @@ impl DirectXRenderer {
             .context("Failed to build RgbaImage from staging readback")
     }
 
-    fn set_viewport_depth_range(&self, minimum_depth: f32, maximum_depth: f32) -> Result<()> {
+    fn set_viewport_depth_range(
+        &self,
+        viewport: &D3D11_VIEWPORT,
+        minimum_depth: f32,
+        maximum_depth: f32,
+    ) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
-        let resources = self.resources.as_ref().context("resources missing")?;
         // Equal endpoints collapse every shader depth to the same value.
         let viewport = D3D11_VIEWPORT {
             MinDepth: minimum_depth,
             MaxDepth: maximum_depth,
-            ..resources.viewport
+            ..*viewport
         };
         unsafe {
             devices
@@ -595,7 +762,7 @@ impl DirectXRenderer {
                     BUFFER_COUNT as u32,
                     width,
                     height,
-                    RENDER_TARGET_FORMAT,
+                    self.output.format(),
                     DXGI_SWAP_CHAIN_FLAG(0),
                 )
                 .context("Failed to resize swap chain")?;
@@ -624,11 +791,24 @@ impl DirectXRenderer {
             )?;
         }
 
-        if !scene.quads.is_empty() {
-            self.pipelines.quad_pipeline.update_buffer(
+        // QUILL: backdrop glass's fallback quads, uploaded after the scene's
+        // own: a lens batch that can't draw as glass draws them (at
+        // `scene.quads.len()` on).
+        if scene.lenses.is_empty() {
+            if !scene.quads.is_empty() {
+                self.pipelines.quad_pipeline.update_buffer(
+                    &devices.device,
+                    &devices.device_context,
+                    &scene.quads,
+                )?;
+            }
+        } else {
+            // Straight into the mapped buffer: no copy of every quad first.
+            self.pipelines.quad_pipeline.instances.write_followed_by(
                 &devices.device,
                 &devices.device_context,
                 &scene.quads,
+                scene.lenses.iter().map(BackdropLens::fallback_quad),
             )?;
         }
 
@@ -689,11 +869,27 @@ impl DirectXRenderer {
             )?;
         }
 
-        if !scene.polychrome_sprites.is_empty() {
+        // QUILL: the snapshot quads' sprites follow the scene's own
+        // (`snapshots.rs` draws them from `scene.polychrome_sprites.len()`).
+        if scene.snapshots.is_empty() {
+            if !scene.polychrome_sprites.is_empty() {
+                self.pipelines.poly_sprites.update_buffer(
+                    &devices.device,
+                    &devices.device_context,
+                    &scene.polychrome_sprites,
+                )?;
+            }
+        } else {
+            let sprites: Vec<PolychromeSprite> = scene
+                .polychrome_sprites
+                .iter()
+                .cloned()
+                .chain(scene.snapshots.iter().map(SnapshotQuad::sprite))
+                .collect();
             self.pipelines.poly_sprites.update_buffer(
                 &devices.device,
                 &devices.device_context,
-                &scene.polychrome_sprites,
+                &sprites,
             )?;
         }
 
@@ -845,6 +1041,20 @@ impl DirectXRenderer {
     fn draw_surfaces(&mut self, surfaces: &[PaintSurface]) -> Result<()> {
         if surfaces.is_empty() {
             return Ok(());
+        }
+        let devices = self.devices.as_ref().context("devices missing")?;
+        // Quill: in order, each through the pipeline for its format.
+        for surface in surfaces {
+            match surface.frame.format() {
+                SurfaceFormat::Rgba16Float => self
+                    .pipelines
+                    .hdr_surfaces
+                    .draw(devices, slice::from_ref(surface))?,
+                SurfaceFormat::Nv12 => match self.pipelines.yuv_surfaces.as_mut() {
+                    Some(yuv) => yuv.draw(devices, surface)?,
+                    None => surface.frame.mark_refused(),
+                },
+            }
         }
         Ok(())
     }
@@ -1018,6 +1228,16 @@ impl DirectXRenderPipelines {
             create_blend_state(device)?,
         )?;
         let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
+        let hdr_surfaces = HdrSurfaces::new(device)?;
+        // Quill: without the NV12 pipeline the window still draws; its NV12
+        // frames are refused and their producers show images instead.
+        let yuv_surfaces = match YuvSurfaces::new(device) {
+            Ok(yuv) => Some(yuv),
+            Err(error) => {
+                log::warn!("NV12 surface pipeline unavailable: {error:#}");
+                None
+            }
+        };
 
         Ok(Self {
             shadow_pipeline,
@@ -1030,6 +1250,10 @@ impl DirectXRenderPipelines {
             mono_sprites,
             subpixel_sprites,
             poly_sprites,
+            hdr_surfaces,
+            yuv_surfaces,
+            lenses: LensState::default(),
+            snapshots: snapshots::Snapshots::new(device),
         })
     }
 }
@@ -1097,7 +1321,9 @@ struct GlobalParams {
     subpixel_enhanced_contrast: f32,
     is_bgr: u32,
     depth_scale: f32,
-    _pad: [u32; 2],
+    // Quill: see `GlobalParams` in shaders.hlsl.
+    hdr_output: u32,
+    output_scale: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1136,6 +1362,39 @@ impl<T> StructuredBuffer<T> {
     ) -> Result<()> {
         self.ensure_capacity(device, data.len())?;
         update_buffer(device_context, &self.buffer, data)
+    }
+
+    /// QUILL: writes `data` and then `rest` in one upload, as `write` would
+    /// write the two joined, without joining them first.
+    fn write_followed_by(
+        &mut self,
+        device: &ID3D11Device,
+        device_context: &ID3D11DeviceContext,
+        data: &[T],
+        rest: impl ExactSizeIterator<Item = T>,
+    ) -> Result<()> {
+        let extra = rest.len();
+        let len = data
+            .len()
+            .checked_add(extra)
+            .context("instance count overflows")?;
+        self.ensure_capacity(device, len)?;
+        // SAFETY: the buffer holds at least `len` elements of `T`
+        // (`ensure_capacity`), the mapping is written only inside them
+        // (`take(extra)` caps a miscounting iterator) and unmapped
+        // before the buffer is used again.
+        unsafe {
+            let mut dest = std::mem::zeroed();
+            device_context.Map(&self.buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut dest))?;
+            let base = dest.pData.cast::<T>();
+            std::ptr::copy_nonoverlapping(data.as_ptr(), base, data.len());
+            let tail = base.add(data.len());
+            for (offset, item) in rest.take(extra).enumerate() {
+                tail.add(offset).write(item);
+            }
+            device_context.Unmap(&self.buffer, 0);
+        }
+        Ok(())
     }
 
     fn ensure_capacity(&mut self, device: &ID3D11Device, len: usize) -> Result<()> {
@@ -1182,14 +1441,7 @@ impl<T> PipelineState<T> {
         buffer_size: usize,
         blend_state: ID3D11BlendState,
     ) -> Result<Self> {
-        let vertex = {
-            let raw_shader = RawShaderBytes::new(shader_module, ShaderTarget::Vertex)?;
-            create_vertex_shader(device, raw_shader.as_bytes())?
-        };
-        let fragment = {
-            let raw_shader = RawShaderBytes::new(shader_module, ShaderTarget::Fragment)?;
-            create_fragment_shader(device, raw_shader.as_bytes())?
-        };
+        let (vertex, fragment) = shared_shaders(device, shader_module)?;
 
         Ok(PipelineState {
             vertex,
@@ -1228,6 +1480,35 @@ impl<T> PipelineState<T> {
             &self.depth_stencil_state,
         );
         unsafe {
+            device_context.DrawInstanced(4, instance_count, 0, 0);
+        }
+        Ok(())
+    }
+
+    /// Quill: draws the first `instance_count` instances with `texture`
+    /// bound. The HDR and NV12 surface shaders index their instances from
+    /// zero, so they need no batch start.
+    fn draw_with_texture(
+        &self,
+        device_context: &ID3D11DeviceContext,
+        texture: &[Option<ID3D11ShaderResourceView>],
+        sampler: &[Option<ID3D11SamplerState>],
+        instance_count: u32,
+    ) -> Result<()> {
+        self.ensure_range(0, instance_count)?;
+        set_pipeline_state(
+            device_context,
+            slice::from_ref(&self.instances.view),
+            D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
+            &self.vertex,
+            &self.fragment,
+            &self.blend_state,
+            &self.depth_stencil_state,
+        );
+        unsafe {
+            device_context.PSSetSamplers(0, Some(sampler));
+            device_context.VSSetShaderResources(0, Some(texture));
+            device_context.PSSetShaderResources(0, Some(texture));
             device_context.DrawInstanced(4, instance_count, 0, 0);
         }
         Ok(())
@@ -1331,6 +1612,8 @@ impl OpaqueQuadPipeline {
 
 impl Drop for DirectXRenderer {
     fn drop(&mut self) {
+        // Quill: a later window reusing the handle starts in SDR.
+        crate::hdr_output::forget(self.hwnd);
         #[cfg(debug_assertions)]
         if let Some(devices) = &self.devices {
             report_live_objects(&devices.device).ok();
@@ -1592,6 +1875,54 @@ fn create_blend_state_for_subpixel_rendering(device: &ID3D11Device) -> Result<ID
     }
 }
 
+/// Quill: the shaders made on one D3D device, shared by every window that
+/// draws with it. Upstream made all of them again for each window, so each
+/// notification toast (a window of its own) had the driver build about ten
+/// shader pairs on the UI thread. Blend and sampler states need no cache:
+/// D3D11 hands back the existing object for an identical description. The
+/// cache follows the device: after a device loss the new device gets its
+/// own shaders.
+struct SharedShaders {
+    device: ID3D11Device,
+    pairs: Vec<(ShaderModule, ID3D11VertexShader, ID3D11PixelShader)>,
+}
+
+thread_local! {
+    static SHARED_SHADERS: std::cell::RefCell<Option<SharedShaders>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn shared_shaders(
+    device: &ID3D11Device,
+    module: ShaderModule,
+) -> Result<(ID3D11VertexShader, ID3D11PixelShader)> {
+    SHARED_SHADERS.with_borrow_mut(|shared| {
+        if shared.as_ref().is_some_and(|shared| shared.device != *device) {
+            *shared = None;
+        }
+        let shared = shared.get_or_insert_with(|| SharedShaders {
+            device: device.clone(),
+            pairs: Vec::new(),
+        });
+        if let Some((_, vertex, fragment)) = shared.pairs.iter().find(|(made, ..)| *made == module)
+        {
+            return Ok((vertex.clone(), fragment.clone()));
+        }
+        let vertex = {
+            let raw_shader = RawShaderBytes::new(module, ShaderTarget::Vertex)?;
+            create_vertex_shader(device, raw_shader.as_bytes())?
+        };
+        let fragment = {
+            let raw_shader = RawShaderBytes::new(module, ShaderTarget::Fragment)?;
+            create_fragment_shader(device, raw_shader.as_bytes())?
+        };
+        shared
+            .pairs
+            .push((module, vertex.clone(), fragment.clone()));
+        Ok((vertex, fragment))
+    })
+}
+
 #[inline]
 fn create_vertex_shader(device: &ID3D11Device, bytes: &[u8]) -> Result<ID3D11VertexShader> {
     unsafe {
@@ -1745,6 +2076,11 @@ pub(crate) mod shader_resources {
         MonochromeSprite,
         SubpixelSprite,
         PolychromeSprite,
+        HdrSurface,
+        YuvSurface,
+        // Quill: backdrop glass (shaders_lens.hlsl).
+        Lens,
+        LensDownsample,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -1818,6 +2154,22 @@ pub(crate) mod shader_resources {
                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
                     ShaderTarget::Fragment => POLYCHROME_SPRITE_FRAGMENT_BYTES,
                 },
+                ShaderModule::HdrSurface => match target {
+                    ShaderTarget::Vertex => HDR_SURFACE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => HDR_SURFACE_FRAGMENT_BYTES,
+                },
+                ShaderModule::YuvSurface => match target {
+                    ShaderTarget::Vertex => YUV_SURFACE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => YUV_SURFACE_FRAGMENT_BYTES,
+                },
+                ShaderModule::Lens => match target {
+                    ShaderTarget::Vertex => LENS_VERTEX_BYTES,
+                    ShaderTarget::Fragment => LENS_FRAGMENT_BYTES,
+                },
+                ShaderModule::LensDownsample => match target {
+                    ShaderTarget::Vertex => LENS_DOWNSAMPLE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => LENS_DOWNSAMPLE_FRAGMENT_BYTES,
+                },
             };
             Self { inner: bytes }
         }
@@ -1830,6 +2182,7 @@ pub(crate) mod shader_resources {
                 Direct3D::ID3DInclude, Hlsl::D3D_COMPILE_STANDARD_FILE_INCLUDE,
             };
 
+            let entry_file = entry.file();
             let entry = format!(
                 "{}_{}\0",
                 entry.as_str(),
@@ -1846,7 +2199,7 @@ pub(crate) mod shader_resources {
             let mut compile_blob = None;
             let mut error_blob = None;
             let shader_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("src/shaders.hlsl")
+                .join(entry_file)
                 .canonicalize()?;
 
             let entry_point = PCSTR::from_raw(entry.as_ptr());
@@ -1898,7 +2251,102 @@ pub(crate) mod shader_resources {
                 ShaderModule::MonochromeSprite => "monochrome_sprite",
                 ShaderModule::SubpixelSprite => "subpixel_sprite",
                 ShaderModule::PolychromeSprite => "polychrome_sprite",
+                ShaderModule::HdrSurface => "hdr_surface",
+                ShaderModule::YuvSurface => "yuv_surface",
+                ShaderModule::Lens => "lens",
+                ShaderModule::LensDownsample => "lens_downsample",
             }
+        }
+
+        /// Quill: the file the module's entry points are compiled from.
+        /// The glass has its own, so an error in it can't fail the rest.
+        pub fn file(self) -> &'static str {
+            match self {
+                ShaderModule::Lens | ShaderModule::LensDownsample => "src/shaders_lens.hlsl",
+                ShaderModule::Quad
+                | ShaderModule::OpaqueQuad
+                | ShaderModule::Shadow
+                | ShaderModule::Underline
+                | ShaderModule::PathTile
+                | ShaderModule::MonochromeSprite
+                | ShaderModule::SubpixelSprite
+                | ShaderModule::PolychromeSprite
+                | ShaderModule::HdrSurface
+                | ShaderModule::YuvSurface => "src/shaders.hlsl",
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod shared_shader_tests {
+    use super::{SHARED_SHADERS, ShaderModule, shared_shaders};
+    use windows::Win32::{
+        Foundation::HMODULE,
+        Graphics::{
+            Direct3D::D3D_DRIVER_TYPE_WARP,
+            Direct3D11::{
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+                ID3D11Device, ID3D11VertexShader,
+            },
+        },
+    };
+
+    fn warp_device() -> ID3D11Device {
+        let mut device: Option<ID3D11Device> = None;
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_WARP,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                None,
+            )
+        }
+        .expect("WARP device");
+        device.expect("WARP device")
+    }
+
+    fn owner(shader: &ID3D11VertexShader) -> ID3D11Device {
+        unsafe { shader.GetDevice() }.expect("shader device")
+    }
+
+    /// A device loss hands every window a new device: the shaders it gets
+    /// must be made on that device, and the lost device's shaders dropped.
+    #[::core::prelude::v1::test]
+    fn a_new_device_gets_its_own_shaders() {
+        let lost = warp_device();
+        let (first, _) = shared_shaders(&lost, ShaderModule::Quad).expect("shaders");
+        let (again, _) = shared_shaders(&lost, ShaderModule::Quad).expect("shaders");
+        assert_eq!(first, again, "a second window on one device shares them");
+
+        let recovered = warp_device();
+        let (made, _) = shared_shaders(&recovered, ShaderModule::Quad).expect("shaders");
+        assert_ne!(made, first);
+        assert_eq!(owner(&made), recovered);
+        let (sprite, _) =
+            shared_shaders(&recovered, ShaderModule::MonochromeSprite).expect("shaders");
+        assert_eq!(owner(&sprite), recovered);
+        let held = SHARED_SHADERS.with_borrow(|shared| {
+            shared
+                .as_ref()
+                .map(|shared| (shared.device == recovered, shared.pairs.len()))
+        });
+        assert_eq!(held, Some((true, 2)), "only the new device's shaders stay");
+    }
+
+    /// Quill: the backdrop glass compiles from its own file
+    /// (shaders_lens.hlsl); a debug build compiles it here, at run time.
+    #[::core::prelude::v1::test]
+    fn the_glass_shaders_build() {
+        let device = warp_device();
+        for module in [ShaderModule::Lens, ShaderModule::LensDownsample] {
+            let (vertex, _) = shared_shaders(&device, module).expect("glass shaders");
+            assert_eq!(owner(&vertex), device);
         }
     }
 }
