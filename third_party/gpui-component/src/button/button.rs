@@ -954,9 +954,13 @@ impl RenderOnce for Button {
                 this
             }
         })
-        .when(is_focused && self.focus_ring_enabled, |this| {
-            focus_style(this, focus_line, window, cx)
-        })
+        // QUILL: the ring marks keyboard focus only. A dialog opened with
+        // the mouse puts focus on its first button (`Root`'s initial focus),
+        // which must not light it up until the user reaches for the keyboard.
+        .when(
+            is_focused && self.focus_ring_enabled && window.last_input_was_keyboard(),
+            |this| focus_style(this, focus_line, window, cx),
+        )
     }
 }
 

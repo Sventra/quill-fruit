@@ -239,3 +239,13 @@ through gpui-pre's `ListState::keep_scroll_top`, so Quill's view hold (rows
 changing around the reader) keeps a mouse wheel glide going instead of
 stopping it (`docs/decisions/smooth-wheel-scroll.md`). Re-apply when
 re-vendoring.
+
+## Button focus ring on keyboard focus only
+
+Changed by the Quill project in 2026 (`docs/decisions/gpui-kit-0-12-0.md`,
+"Button focus ring"). `src/button/button.rs`: a focused button draws its ring
+only while `Window::last_input_was_keyboard()`. Since 0.12 a dialog moves
+focus to its first control when it opens (`root.rs`,
+`schedule_initial_focus`), so a dialog opened with a click showed a ring on
+its first button; a Tab or any key press brings the ring back. Re-apply when
+re-vendoring.
