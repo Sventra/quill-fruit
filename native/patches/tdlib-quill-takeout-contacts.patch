@@ -1,8 +1,8 @@
 diff --git a/td/generate/scheme/td_api.tl b/td/generate/scheme/td_api.tl
-index 96383ba2c..84232d4de 100644
+index c2ab829dc..38d4782d0 100644
 --- a/td/generate/scheme/td_api.tl
 +++ b/td/generate/scheme/td_api.tl
-@@ -12685,7 +12685,28 @@ testVectorString value:vector<string> = TestVectorString;
+@@ -12686,7 +12686,28 @@ testVectorString value:vector<string> = TestVectorString;
  //@description A simple object containing a vector of objects that hold a string; for testing only @value Vector of objects
  testVectorStringObject value:vector<testString> = TestVectorStringObject;
  
@@ -91,7 +91,7 @@ index 0338ab53d..4654fa914 100644
  
    Td *td_;
 diff --git a/td/telegram/Requests.cpp b/td/telegram/Requests.cpp
-index 2c4a6fd4f..240a25275 100644
+index 81b9d30ca..bd46981f9 100644
 --- a/td/telegram/Requests.cpp
 +++ b/td/telegram/Requests.cpp
 @@ -6856,6 +6856,18 @@ void Requests::on_request(uint64 id, const td_api::removeContacts &request) {
@@ -129,7 +129,7 @@ index 2ead58dd7..2a1a03842 100644
  
    void on_request(uint64 id, td_api::changeImportedContacts &request);
 diff --git a/td/telegram/UserManager.cpp b/td/telegram/UserManager.cpp
-index 6a6cc29f7..fc0da9c1d 100644
+index 3745b30f0..d4fd38ae5 100644
 --- a/td/telegram/UserManager.cpp
 +++ b/td/telegram/UserManager.cpp
 @@ -118,6 +118,154 @@
@@ -287,7 +287,7 @@ index 6a6cc29f7..fc0da9c1d 100644
  class GetContactsQuery final : public Td::ResultHandler {
   public:
    void send(int64 hash) {
-@@ -8399,6 +8547,17 @@ void UserManager::on_deleted_contacts(const vector<UserId> &deleted_contact_user
+@@ -8427,6 +8575,17 @@ void UserManager::on_deleted_contacts(const vector<UserId> &deleted_contact_user
    }
  }
  
