@@ -94,6 +94,12 @@ impl ksni::Tray for SniTray {
         vec![self.pixmap()]
     }
 
+    /// What a screen reader says for the icon on Ayatana/AppIndicator hosts
+    /// (the GNOME extension, Unity, Budgie); KDE reads the tooltip.
+    fn icon_accessible_desc(&self) -> String {
+        tray_tooltip(self.unread)
+    }
+
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
             title: tray_tooltip(self.unread),
