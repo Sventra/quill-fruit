@@ -315,6 +315,12 @@ impl Platform for ZoomPlatform {
     fn button_layout(&self) -> Option<WindowButtonLayout> {
         self.inner.button_layout()
     }
+    fn text_scale_factor(&self) -> f32 {
+        self.inner.text_scale_factor()
+    }
+    fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {
+        self.inner.on_text_scale_factor_change(callback)
+    }
     // Every `cx.open_url`, `cx.reveal_path` and `cx.open_with_system` in
     // the app passes through here: while the agent UI driver injects
     // input, nothing leaves Quill for the OS (`ui_driver::guard`), whatever
