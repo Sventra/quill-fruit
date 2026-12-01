@@ -296,10 +296,10 @@ fn ai_style_menu(
     } else {
         tr(keys::AI_COMPOSE_TONE_REMOVE)
     };
-    let danger = cx.theme().danger;
     menu.item(
-        PopupMenuItem::element(move |_, _| div().text_color(danger).child(label))
-            .icon(Icon::new(IconName::Trash).text_color(danger))
+        PopupMenuItem::new(label)
+            .icon(IconName::Trash)
+            .danger()
             .on_click(act(|this, style, window, cx| {
                 this.confirm_remove_ai_style(&style.name, false, window, cx);
             })),
