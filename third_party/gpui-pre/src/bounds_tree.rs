@@ -237,6 +237,7 @@ where
         orderings_after_first: u32,
         last_kind: PrimitiveKind,
     ) -> u32 {
+        let new_bounds = NodeBounds::from_bounds(&new_bounds);
         let ordering = self
             .find_max_key(&new_bounds)
             .map_or(1, |max_key| max_key.ordering.saturating_add(1));
@@ -261,6 +262,7 @@ where
         band_bits: u32,
         kind: PrimitiveKind,
     ) -> Option<u32> {
+        let new_bounds = NodeBounds::from_bounds(&new_bounds);
         let max_intersecting = self
             .find_max_key(&new_bounds)
             .map_or(0, |max_key| max_key.ordering);
@@ -270,7 +272,7 @@ where
         Some(ordering)
     }
 
-    fn insert_key(&mut self, new_bounds: Bounds<U>, key: Key) {
+    fn insert_key(&mut self, new_bounds: NodeBounds<U>, key: Key) {
         // Insert the new leaf
         let new_leaf_idx = self.insert_leaf(new_bounds, key);
 

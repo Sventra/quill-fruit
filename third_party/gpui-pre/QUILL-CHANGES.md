@@ -1,14 +1,23 @@
 # Changes made by the Quill project
 
-This directory is gpui-pre 0.3.14 from crates.io (Apache-2.0,
+This directory is gpui-pre 0.3.15 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), GPUI's core, used through `[patch.crates-io]` in Quill's
-`Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.14 registry copy of gpui-pre" added the registry copy without its
+`Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.15 registry copy" added the registry copy without its
 `examples/` directory and their `[[example]]` tables (and without the
 registry's `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig` and
 `Cargo.lock`), so `git diff <that commit> -- third_party/gpui-pre` shows every
 later change. (The patch was first made on 0.3.8, vendored in `f55b3086`,
-and carried to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, and to 0.3.14 in
-`docs/decisions/gpui-kit-0-11-0.md`.)
+and carried to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, and to 0.3.15 in
+`docs/decisions/gpui-kit-0-12-0.md`.)
+
+0.3.15 note: upstream caches taffy layouts between frames (keyed measured
+layouts, `request_keyed_measured_layout`, dropped on a scale change), hashes
+element paths with a `PathHash` type, keeps the bounds tree's nodes as
+min/max corners (`NodeBounds`), names accesskit 0.25's `TreeInfo`, and
+prepaints deferred draws inside their content mask. Quill's
+`BoundsTree::insert_span` and `insert_band` convert their bounds to the corner
+form like `insert`; `animation.rs` takes upstream's
+`now.duration_since(state.start)`; `window.rs` keeps both sets of imports.
 
 0.3.14 note: upstream rebuilt the scene. A layer's primitives enter the
 bounds tree when the outermost layer closes, primitives that share an order

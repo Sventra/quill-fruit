@@ -79,16 +79,6 @@ fn merge_font_changes(
     merged.into()
 }
 
-impl FontSpan {
-    fn font(&self, base: &Font) -> Font {
-        Font {
-            weight: self.weight.unwrap_or(base.weight),
-            style: self.style.unwrap_or(base.style),
-            ..base.clone()
-        }
-    }
-}
-
 /// Controls how soft-wrapped continuation lines are indented.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WrappingIndent {

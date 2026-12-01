@@ -70,7 +70,7 @@ impl WgpuRendererCore {
     /// Whether this renderer can draw snapshots: not on the path without
     /// storage buffers.
     pub(super) fn snapshots_supported(&self) -> bool {
-        !self.uses_webgl_instance_data
+        !self.uses_texture_instance_data
     }
 
     /// Releases the textures of dropped snapshots and draws the frame's

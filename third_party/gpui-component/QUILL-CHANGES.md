@@ -1,14 +1,23 @@
 # Changes made by the Quill project
 
-This directory is gpui-component 0.11.0 from crates.io (Apache-2.0,
+This directory is gpui-component 0.12.0 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), used through `[patch.crates-io]` in Quill's `Cargo.toml`.
-The commit "Vendor gpui-base and gpui-component 0.11.0 unmodified from crates.io" added the unmodified registry copy (without `.cargo-ok`,
+The commit "Vendor the unmodified gpui-component 0.12.0 registry copy" added the unmodified registry copy (without `.cargo-ok`,
 `.cargo_vcs_info.json`, `Cargo.lock` and `Cargo.toml.orig`), so
 `git diff <that commit> -- third_party/gpui-component` shows every change.
 (First vendored at 0.7.3 in `255bf944`; carried to 0.8.0 in
 `docs/decisions/gpui-kit-0-8-0.md`, to 0.8.1 in `docs/decisions/gpui-kit-0-8-1.md`
-to 0.10.0 in `docs/decisions/gpui-kit-0-10-0.md`, and to 0.11.0 in
-`docs/decisions/gpui-kit-0-11-0.md`, where the patch applied unchanged.)
+to 0.10.0 in `docs/decisions/gpui-kit-0-10-0.md`, to 0.11.0 in
+`docs/decisions/gpui-kit-0-11-0.md`, where the patch applied unchanged, and to 0.12.0 in `docs/decisions/gpui-kit-0-12-0.md`.)
+
+0.12.0 note: upstream's destructive menu item (`PopupMenuItem::danger`) takes
+its danger colors through Quill's glass highlight
+(`popover_glass::highlight_item`); the hover popover keeps Quill's
+window-aware `popover_style`; the message scroller runs upstream's uniform
+item height hint next to Quill's jump button distance; the tab bar keeps
+upstream's context menu and Quill's glass selection and bar radius, with both
+new tests. `table/state.rs` builds its mask with `ContentMask::rect`, since
+Quill's `ContentMask` carries a rounded shape.
 
 `src/tab/tab_bar.rs`: the sliding indicator sprang (280 ms) whenever the
 selected tab's left or width changed, so a badge appearing in a tab restarted

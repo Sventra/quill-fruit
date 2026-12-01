@@ -1,16 +1,25 @@
 # Changes made by the Quill project
 
-This directory is gpui-pre-apple 0.3.14 from crates.io (Apache-2.0,
+This directory is gpui-pre-apple 0.3.15 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), GPUI's Metal renderer and, since 0.3.9, its CoreText text
 system, used through `[patch.crates-io]` in Quill's `Cargo.toml`. The commit
-"Vendor the unmodified gpui-pre 0.3.14 registry copy of gpui-pre-apple" added the unmodified registry copy, including `vendor/gpui` (the
+"Vendor the unmodified gpui-pre 0.3.15 registry copy of gpui-pre-apple" added the unmodified registry copy, including `vendor/gpui` (the
 GPUI sources `build.rs` reads to generate the shader header; `.gitignore`
 keeps `third_party/*/vendor/`), without the registry's `.cargo-ok`,
 `.cargo_vcs_info.json`, `Cargo.toml.orig` and `Cargo.lock`, so
 `git diff <that commit> -- third_party/gpui-pre-apple` shows every change. Changed
 code is marked `QUILL`. (The patch was first made on 0.3.8, vendored in
-`088b96c3`, and carried to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, and to 0.3.14 in
-`docs/decisions/gpui-kit-0-11-0.md`.)
+`088b96c3`, and carried to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, and to 0.3.15 in
+`docs/decisions/gpui-kit-0-12-0.md`.)
+
+0.3.15 note: upstream replaced its `CAMetalDisplayLink` frame source with
+the view's `CADisplayLink` and draws a frame right after input
+(`draw_after_input`). Quill keeps its on-demand `CAMetalDisplayLink`:
+`display_link.rs` and `metal_renderer.rs` are Quill's 0.3.14 files (upstream's
+only changes to them were that switch), and `Cargo.toml` keeps the
+`CAMetalDisplayLink` feature of `objc2-quartz-core` in place of
+`CADisplayLink`. `build.rs` carries upstream's new header line next to
+Quill's. Background: `docs/decisions/gpui-kit-0-12-0.md`.
 
 0.3.14 note: upstream draws opaque quads first in a depth pre-pass. A frame
 with glass skips it (a lens batch ends the render pass, memoryless depth goes
