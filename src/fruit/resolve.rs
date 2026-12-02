@@ -68,10 +68,7 @@ pub fn resolve(prefs: &FruitPrefs, overridden: Option<FruitOverride>) -> FruitLo
 /// The layout a window uses: Floating's cards while Fruit is on, the stored
 /// choice otherwise (which is kept, and comes back when Fruit goes off).
 pub fn layout(stored: LayoutStyle, look: FruitLook) -> LayoutStyle {
-    match look {
-        FruitLook::On(_) => LayoutStyle::Floating,
-        FruitLook::Off => stored,
-    }
+    crate::layout_style::with_fruit(stored, look.is_on())
 }
 
 /// The glass material: glass while Fruit is on. The system's readings

@@ -22,7 +22,9 @@ fn channels(rgb: u32) -> [f32; 3] {
 }
 
 fn close(a: [f32; 3], b: [f32; 3], tolerance: f32) -> bool {
-    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() <= tolerance)
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| (x - y).abs() <= tolerance)
 }
 
 /// The BGRA row `y` of a raster.
@@ -49,7 +51,10 @@ fn the_glow_edge_is_sky_and_the_far_edge_is_night() {
     let sky = shade(&spec, field(&spec, (0.5, 0.0), 1.6, STILL_T), 0.5, 0.5);
     let night = shade(&spec, field(&spec, (0.5, 1.0), 1.6, STILL_T), 0.5, 0.5);
     assert!(close(sky, channels(0xefe6ff), 2.0 / 255.0), "sky {sky:?}");
-    assert!(close(night, channels(0x110d22), 2.0 / 255.0), "night {night:?}");
+    assert!(
+        close(night, channels(0x110d22), 2.0 / 255.0),
+        "night {night:?}"
+    );
 }
 
 #[test]
@@ -81,7 +86,11 @@ fn no_grain_means_the_noise_is_ignored() {
     };
     for uv in [(0.2, 0.1), (0.5, 0.3), (0.8, 0.6)] {
         let f = field(&still, uv, 1.6, STILL_T);
-        assert_eq!(shade(&still, f, 0.0, 0.0), shade(&still, f, 1.0, 1.0), "{uv:?}");
+        assert_eq!(
+            shade(&still, f, 0.0, 0.0),
+            shade(&still, f, 1.0, 1.0),
+            "{uv:?}"
+        );
     }
     let grainy = spec();
     let f = field(&grainy, (0.5, 0.3), 1.6, STILL_T);
@@ -107,7 +116,12 @@ fn raster_at_4k_has_the_full_size_and_finite_pixels() {
     let raster = raster(&spec(), 7680, 4320, STILL_T);
     assert_eq!((raster.width, raster.height), (7680, 4320));
     assert_eq!(raster.bgra.len(), 7680 * 4320 * 4);
-    assert!(raster.bgra.chunks_exact(4).all(|px| px.get(3) == Some(&255)));
+    assert!(
+        raster
+            .bgra
+            .chunks_exact(4)
+            .all(|px| px.get(3) == Some(&255))
+    );
 }
 
 #[test]

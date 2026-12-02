@@ -59,10 +59,7 @@ pub(in crate::ui) struct FruitControls {
 }
 
 fn strengths(prefs: &FruitPrefs) -> (u16, u16) {
-    (
-        FruitDial::Strength.pct(prefs),
-        FruitDial::Grain.pct(prefs),
-    )
+    (FruitDial::Strength.pct(prefs), FruitDial::Grain.pct(prefs))
 }
 
 fn to_rgb(color: Hsla) -> u32 {
@@ -140,7 +137,12 @@ impl QuillApp {
     }
 
     /// One colour changed (a picker's commit).
-    pub(in crate::ui) fn set_fruit_color(&mut self, index: usize, rgb: u32, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn set_fruit_color(
+        &mut self,
+        index: usize,
+        rgb: u32,
+        cx: &mut Context<Self>,
+    ) {
         self.set_appearance(cx, |a| a.fruit = a.fruit.with_color(index, rgb));
     }
 

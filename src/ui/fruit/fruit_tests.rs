@@ -117,7 +117,9 @@ fn high_contrast_wins_over_fruit(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, 1200.);
     let vcx = &mut vcx;
     app.update(vcx, |app, cx| {
-        app.set_appearance(cx, |appearance| appearance.theme = ThemeChoice::HighContrast);
+        app.set_appearance(cx, |appearance| {
+            appearance.theme = ThemeChoice::HighContrast
+        });
     });
     set_fruit(&app, vcx, true);
     assert!(vcx.update(|_, _| crate::ui::chat_theme::high_contrast()));
@@ -254,10 +256,17 @@ fn layout_and_glass_say_fruit_manages_them(cx: &mut TestAppContext) {
     light_classic(&app, vcx);
     set_fruit(&app, vcx, true);
     open_appearance(&app, vcx);
-    for note in ["fruit-manages-layout", "fruit-manages-glass", "fruit-manages-night"] {
+    for note in [
+        "fruit-manages-layout",
+        "fruit-manages-glass",
+        "fruit-manages-night",
+    ] {
         assert!(vcx.debug_bounds(note).is_some(), "{note}");
     }
-    click(vcx, crate::ui::appearance::tile_selector(LayoutStyle::Floating));
+    click(
+        vcx,
+        crate::ui::appearance::tile_selector(LayoutStyle::Floating),
+    );
     assert_eq!(QuillApp::load_appearance().layout, LayoutStyle::Classic);
     click(vcx, "appearance-glass-switch");
     assert_eq!(QuillApp::load_appearance().material, Material::Solid);

@@ -35,8 +35,14 @@ fn the_switch_decides_unless_overridden() {
 
 #[test]
 fn off_keeps_every_stored_choice() {
-    assert_eq!(layout(LayoutStyle::Classic, FruitLook::Off), LayoutStyle::Classic);
-    assert_eq!(layout(LayoutStyle::Floating, FruitLook::Off), LayoutStyle::Floating);
+    assert_eq!(
+        layout(LayoutStyle::Classic, FruitLook::Off),
+        LayoutStyle::Classic
+    );
+    assert_eq!(
+        layout(LayoutStyle::Floating, FruitLook::Off),
+        LayoutStyle::Floating
+    );
     assert_eq!(material(Material::Solid, FruitLook::Off), Material::Solid);
     assert_eq!(material(Material::Glass, FruitLook::Off), Material::Glass);
     assert!(!forces_night(FruitLook::Off));
