@@ -7,5 +7,7 @@
 
 pub mod flare;
 pub mod prefs;
+pub mod resolve;
 
 pub use prefs::{FruitPalette, FruitPrefs, GlowFrom, PRESETS};
+pub use resolve::{FruitLook, FruitOverride, forces_night, layout, material, resolve};
