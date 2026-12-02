@@ -59,6 +59,9 @@ struct TrackedWindow {
     frame_signal: Arc<PlatformFrameSignal>,
     /// Quill: set by the window's `WM_DESTROY`.
     destroyed: Arc<AtomicBool>,
+    /// Whether the window was presentable at the last vsync. Only the vsync
+    /// thread uses it. (Quill: shared, since the window list hands out clones.)
+    presentable: Arc<AtomicBool>,
 }
 
 impl TrackedWindow {
@@ -594,20 +597,34 @@ impl WindowsPlatform {
                         // before the window list (lock order).
                         let parked = FRAME_GATE.parked_windows();
                         for hwnd in all_windows.snapshot() {
+                            // Cloaking, e.g. switching virtual desktops, sends the window
+                            // no message of its own. Quill: parked windows are checked
+                            // too, without being invalidated.
+                            let presentable = is_window_presentable(hwnd.as_raw());
+                            if hwnd.presentable.swap(presentable, Ordering::Relaxed)
+                                != presentable
+                            {
+                                // SAFETY: PostMessageW only queues the message.
+                                unsafe {
+                                    validation_number
+                                        .message(WM_GPUI_PRESENTABILITY_CHANGED, 0)
+                                        .post(hwnd.as_raw())
+                                        .log_err();
+                                }
+                            }
                             if parked.contains(hwnd.as_raw()) {
                                 continue;
                             }
-                            unsafe {
-                                if let Some(signal_at) = signal_at {
-                                    if IsWindowVisible(hwnd.as_raw()).as_bool()
-                                        && !IsIconic(hwnd.as_raw()).as_bool()
-                                    {
-                                        hwnd.frame_signal.record(signal_at, signal_source);
-                                    } else {
-                                        // Hidden windows may not consume WM_PAINT until shown again.
-                                        hwnd.frame_signal.take();
-                                    }
+                            if let Some(signal_at) = signal_at {
+                                if presentable {
+                                    hwnd.frame_signal.record(signal_at, signal_source);
+                                } else {
+                                    // Hidden, minimized or cloaked windows may not
+                                    // paint until shown, so don't latch a signal.
+                                    hwnd.frame_signal.take();
                                 }
+                            }
+                            unsafe {
                                 RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
                                     .ok()
                                     .log_err();
@@ -901,6 +918,7 @@ impl Platform for WindowsPlatform {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
             destroyed: window.state.destroyed.clone(),
+            presentable: Arc::new(AtomicBool::new(false)),
         });
         // Quill: device-loss recovery hands the new devices to the windows listed after the
         // platform got them. One made from the old devices that joined later missed them.
@@ -909,7 +927,7 @@ impl Platform for WindowsPlatform {
         // thread if every other window is parked. One created hidden starts
         // parked (it gets no WM_PAINT until shown, so nothing would park it,
         // and showing it resumes it).
-        if window.visibility() == WindowVisibility::Visible {
+        if is_window_shown(handle) {
             FRAME_GATE.unpark(handle);
         } else {
             window.park_frames();

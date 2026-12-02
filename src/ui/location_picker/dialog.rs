@@ -111,7 +111,7 @@ impl QuillApp {
             .pr_8()
             .justify_between()
             .items_center()
-            .child(crate::ui::shell::dialog_title(tr(keys::MAPS_POINT)))
+            .child(crate::ui::shell::dialog_heading(tr(keys::MAPS_POINT)))
             .when(can_search, |row| {
                 row.child(
                     div()

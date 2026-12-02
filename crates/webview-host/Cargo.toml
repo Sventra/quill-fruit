@@ -25,12 +25,12 @@ getrandom = "0.4"
 # is exactly why the web view cannot live in the GPUI process
 # (docs/decisions/codex-miniapp-webview.md). `dbus` (Linux taskbar progress)
 # is not needed.
-tao = { version = "0.37", default-features = false, features = ["rwh_06", "x11"] }
-wry = "0.57"
+tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
+wry = "0.58"
 
 # `--capture <png>` (screenshot demos): WebKit's own snapshot, written as PNG.
 # `--carrier`: content rules and the App Nap activity. Same objc2
-# generation wry 0.57 links.
+# generation wry 0.58 links.
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
@@ -43,12 +43,12 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std"
 libc = "0.2"
 
 # `--carrier`: dialogs, printing, WebRTC and content rules on the web view
-# wry builds (the same webkit2gtk wry 0.57 pins).
+# wry builds (the same webkit2gtk major wry 0.58 links).
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+webkit2gtk = { version = "3", features = ["v2_38"] }
 
 # `--carrier`: script dialogs and the request filter on wry's WebView2, and
-# ending the process (same windows generation wry 0.57 links).
+# ending the process (same windows generation wry 0.58 links).
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Threading"] }

@@ -287,7 +287,7 @@ impl WindowsWindowInner {
         // so nothing would park it again, and the vsync thread would
         // invalidate it every vblank. Showing (`WM_SHOWWINDOW`) and
         // restoring (`WM_SIZE`) resume it.
-        if self.visibility() == WindowVisibility::Hidden {
+        if !is_window_shown(self.hwnd) {
             return;
         }
         self.resume_frames();
@@ -312,7 +312,7 @@ impl WindowsWindowInner {
     /// thread's next invalidation retries it: unpark the window's frames.
     pub(crate) fn keep_frames_running(&self) {
         // Hidden, it gets no `WM_PAINT`, as in `demand_frames`.
-        if self.visibility() == WindowVisibility::Hidden {
+        if !is_window_shown(self.hwnd) {
             return;
         }
         let mut idle = self.state.frame_idle.get();
@@ -369,9 +369,7 @@ impl WindowsWindowInner {
     /// has no notification for a window fully covered by other windows, so
     /// that case reports `Visible`.
     pub(crate) fn visibility(&self) -> WindowVisibility {
-        let is_visible =
-            unsafe { IsWindowVisible(self.hwnd).as_bool() && !IsIconic(self.hwnd).as_bool() };
-        if is_visible {
+        if is_window_presentable(self.hwnd) {
             WindowVisibility::Visible
         } else {
             WindowVisibility::Hidden
@@ -1853,6 +1851,34 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
     } else {
         unsafe { RemovePropW(hwnd, w!("NonRudeHWND")) }.log_err();
     }
+}
+
+/// Whether the window's contents can reach the screen: it's shown, not
+/// minimized, and not cloaked by DWM, which hides windows on other virtual
+/// desktops without changing their visible state.
+pub(crate) fn is_window_presentable(hwnd: HWND) -> bool {
+    is_window_shown(hwnd) && !is_cloaked(hwnd)
+}
+
+/// Quill: shown and not minimized, cloaked or not. Frame parking keeps this
+/// 0.3.14 test (a hidden or minimized window gets no `WM_PAINT`), so a cloaked
+/// window is parked and woken as before and a frame asked for while it is on
+/// another virtual desktop is not dropped.
+pub(crate) fn is_window_shown(hwnd: HWND) -> bool {
+    unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() }
+}
+
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast(),
+            std::mem::size_of::<u32>() as u32,
+        )
+    }
+    .is_ok_and(|()| cloaked != 0)
 }
 
 #[cfg(test)]

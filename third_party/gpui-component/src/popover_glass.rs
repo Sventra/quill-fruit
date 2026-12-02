@@ -50,3 +50,19 @@ pub fn highlight<E: Styled>(this: E, cx: &App) -> E {
             .text_color(theme.accent_foreground),
     }
 }
+
+/// QUILL (glass effects): [`highlight`] for a menu item, in upstream's danger
+/// colors when it is destructive (`PopupMenuItem::danger`): the danger tint in
+/// place of the accent fill, and danger text on glass.
+pub fn highlight_item<E: Styled>(this: E, danger: bool, cx: &App) -> E {
+    if !danger {
+        return highlight(this, cx);
+    }
+    let theme = crate::ActiveTheme::theme(cx);
+    match popover_glass(PopoverGlassSurface::Highlight, cx) {
+        Some(lens) => this.backdrop_glass(Some(lens)).text_color(theme.danger),
+        None => this
+            .bg(theme.danger.opacity(0.12))
+            .text_color(theme.danger),
+    }
+}

@@ -628,10 +628,12 @@ impl Tray {
         let builder = builder.with_icon(icon);
         let tray = builder.build().ok()?;
         // Menu clicks wake the UI's tray task, which sleeps between events.
-        tray_icon::menu::MenuEvent::set_event_handler(Some(|event: tray_icon::menu::MenuEvent| {
-            crate::locks::lock_or_recover(&MENU_CLICKS).push(event.id.as_ref().to_owned());
-            crate::wake::CHROME.poke();
-        }));
+        tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(
+            |event: tray_icon::menu::MenuEvent| {
+                crate::locks::lock_or_recover(&MENU_CLICKS).push(event.id.as_ref().to_owned());
+                crate::wake::CHROME.poke();
+            },
+        )));
         Some(Self {
             icon: tray,
             notifications_item,

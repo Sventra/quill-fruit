@@ -9,8 +9,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, ContentMask, Font, Pixels, Point, ShapedLine, Size, TextAlign, Window, point, px,
-    size,
+    App, Bounds, ContentMask, Font, FontStyle, FontWeight, Pixels, Point, ShapedLine, Size,
+    TextAlign, Window, point, px, size,
 };
 use ropey::Rope;
 use smallvec::SmallVec;
@@ -21,6 +21,63 @@ use crate::input::{
     layout::{LastLayout, WhitespaceIndicators},
     tab_stops::tab_stop_width,
 };
+
+/// A byte range drawn in another weight or style than the wrapper's font, such as a bold
+/// text decoration. Wrapping measures it as drawn, so it does not run past the wrap width.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FontSpan {
+    pub(crate) range: Range<usize>,
+    pub(crate) weight: Option<FontWeight>,
+    pub(crate) style: Option<FontStyle>,
+}
+
+/// Quill: one sorted, disjoint list of font changes from the formatting spans'
+/// (`formatting`) and the decorations' (`decorations`). Where both cover a byte,
+/// each field of the formatting change wins over the decoration's.
+fn merge_font_changes(
+    formatting: &[(Range<usize>, crate::input::text_spans::FontChange)],
+    decorations: &[FontSpan],
+) -> crate::input::text_spans::SpanFonts {
+    use crate::input::text_spans::FontChange;
+    let mut bounds: Vec<usize> = formatting
+        .iter()
+        .map(|(range, _)| range)
+        .chain(decorations.iter().map(|span| &span.range))
+        .flat_map(|range| [range.start, range.end])
+        .collect();
+    bounds.sort_unstable();
+    bounds.dedup();
+    let mut merged: Vec<(Range<usize>, FontChange)> = Vec::new();
+    for piece in bounds.windows(2) {
+        let &[start, end] = piece else { continue };
+        let format = formatting
+            .iter()
+            .find(|(range, _)| range.start <= start && end <= range.end)
+            .map(|(_, change)| change);
+        let decoration = decorations
+            .iter()
+            .find(|span| span.range.start <= start && end <= span.range.end);
+        let change = FontChange {
+            weight: format
+                .and_then(|change| change.weight)
+                .or(decoration.and_then(|span| span.weight)),
+            style: format
+                .and_then(|change| change.style)
+                .or(decoration.and_then(|span| span.style)),
+            family: format.and_then(|change| change.family.clone()),
+        };
+        if change == FontChange::default() {
+            continue;
+        }
+        match merged.last_mut() {
+            Some((last, last_change)) if last.end == start && *last_change == change => {
+                last.end = end;
+            }
+            _ => merged.push((start..end, change)),
+        }
+    }
+    merged.into()
+}
 
 /// Controls how soft-wrapped continuation lines are indented.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -228,6 +285,12 @@ pub(crate) struct TextWrapper {
     inline_metrics: Rc<[(Range<usize>, Pixels)]>,
     /// Font changes of formatting spans (Quill patch, `text_spans.rs`).
     span_fonts: crate::input::text_spans::SpanFonts,
+    /// Upstream 0.12's font spans: sorted, disjoint ranges that text decorations
+    /// draw in another weight or style than `font` (Quill: wrapped together with
+    /// `span_fonts`, see `effective_fonts`).
+    font_spans: Rc<[FontSpan]>,
+    /// Bumped whenever the lines are wrapped again.
+    version: usize,
     _initialized: bool,
 }
 
@@ -244,6 +307,8 @@ impl TextWrapper {
             lines: SumTree::new(&()),
             inline_metrics: Rc::from([]),
             span_fonts: Rc::from([]),
+            font_spans: Rc::from([]),
+            version: 0,
             _initialized: false,
         }
     }
@@ -269,6 +334,12 @@ impl TextWrapper {
     #[inline]
     pub(crate) fn len(&self) -> usize {
         self.lines.summary().wrap_rows
+    }
+
+    /// A number that changes whenever the lines are wrapped again.
+    #[inline]
+    pub(crate) fn version(&self) -> usize {
+        self.version
     }
 
     /// Get the total number of buffer lines.
@@ -413,7 +484,7 @@ impl TextWrapper {
             self.font_size,
             tab_stop,
             self.inline_metrics.clone(),
-            self.span_fonts.clone(),
+            self.effective_fonts(),
             system,
         );
         let wrapping_indent = self.wrapping_indent;
@@ -495,6 +566,11 @@ impl TextWrapper {
                 .collect()
         };
         self.span_fonts = fonts;
+        self.rewrap_rows_of(&affected, cx);
+    }
+
+    /// Wrap again every buffer row an `affected` range touches.
+    fn rewrap_rows_of(&mut self, affected: &[Range<usize>], cx: &mut App) {
         if affected.is_empty() {
             return;
         }
@@ -584,6 +660,56 @@ impl TextWrapper {
         }
     }
 
+    /// Move the font spans over an edit of `range` into `new_len` bytes, the way text
+    /// decorations move, so that only spans their owner changes need another wrap.
+    pub(crate) fn adjust_font_spans(&mut self, range: &Range<usize>, new_len: usize) {
+        if self.font_spans.is_empty() {
+            return;
+        }
+        self.font_spans = self
+            .font_spans
+            .iter()
+            .filter_map(|span| {
+                let range =
+                    crate::input::decorations::adjust_range_for_edit(&span.range, range, new_len);
+                (!range.is_empty()).then(|| FontSpan {
+                    range,
+                    ..span.clone()
+                })
+            })
+            .collect();
+    }
+
+    /// Set the ranges drawn in another weight or style than the font, sorted and disjoint,
+    /// and wrap again the lines whose spans changed.
+    pub(crate) fn set_font_spans(&mut self, spans: Rc<[FontSpan]>, cx: &mut App) {
+        if self.font_spans == spans {
+            return;
+        }
+        let old = std::mem::replace(&mut self.font_spans, spans);
+        // Before the first layout there are no rows yet; that layout wraps with the spans.
+        if !self._initialized || self.wrap_width.is_none() {
+            return;
+        }
+        // The spans in only one of the two lists are the ones that changed.
+        let affected: Vec<Range<usize>> = old
+            .iter()
+            .filter(|span| !self.font_spans.contains(span))
+            .chain(self.font_spans.iter().filter(|span| !old.contains(span)))
+            .map(|span| span.range.clone())
+            .collect();
+        self.rewrap_rows_of(&affected, cx);
+    }
+
+    /// Quill: the font changes the wrapper measures with, the formatting spans'
+    /// over the decorations' where both cover a byte.
+    fn effective_fonts(&self) -> crate::input::text_spans::SpanFonts {
+        if self.font_spans.is_empty() {
+            return self.span_fonts.clone();
+        }
+        merge_font_changes(&self.span_fonts, &self.font_spans)
+    }
+
     fn _update<F>(
         &mut self,
         changed_text: &Rope,
@@ -671,6 +797,7 @@ impl TextWrapper {
         }
 
         self.text = changed_text.clone();
+        self.version = self.version.wrapping_add(1);
     }
 
     /// Update the text wrapper and recalculate the wrapped lines.
@@ -1899,6 +2026,25 @@ mod tests {
         }
     }
 
+    /// Font spans move over edits by the same rule as the decorations they come from.
+    #[test]
+    fn font_spans_follow_edits_like_decorations() {
+        let bold = |range: Range<usize>| FontSpan {
+            range,
+            weight: Some(FontWeight::BOLD),
+            style: None,
+        };
+        let mut wrapper = TextWrapper::new(test_font(), px(14.), Some(px(100.)));
+        wrapper.font_spans = Rc::from([bold(2..6), bold(10..12)]);
+        // Typing at a span's edge leaves it as it is; typing inside widens it.
+        wrapper.adjust_font_spans(&(2..2), 3);
+        wrapper.adjust_font_spans(&(8..8), 1);
+        assert_eq!(&*wrapper.font_spans, &[bold(5..10), bold(14..16)]);
+        // A span whose text is deleted is dropped; one deleted in part shrinks.
+        wrapper.adjust_font_spans(&(4..15), 0);
+        assert_eq!(&*wrapper.font_spans, &[bold(4..5)]);
+    }
+
     /// The longest-row summary stays exact when the previously-longest line is shrunk.
     #[test]
     fn test_longest_row_after_shrink() {
@@ -2063,6 +2209,16 @@ mod tests {
             wrap_width: None,
             wrapping_indent: WrappingIndent::default(),
             line_number_width: px(0.),
+            gutter_gap: px(0.),
+            gutter_icon_width: px(0.),
+            gutter_decorations_width: px(0.),
+            ghost_lines: None,
+            spacer_rows: Vec::new(),
+            gutter_side: crate::Side::Left,
+            gutter_order: crate::input::GutterColumn::DEFAULT_ORDER,
+            text_origin_x: px(0.),
+            gutter_origin_x: px(0.),
+            text_width: px(0.),
             space_width: px(0.),
             cursor_bounds: None,
             text_align: TextAlign::Left,
@@ -2363,6 +2519,16 @@ mod tests {
             wrap_width: Some(px(10.)),
             wrapping_indent: WrappingIndent::Same,
             line_number_width: px(0.),
+            gutter_gap: px(0.),
+            gutter_icon_width: px(0.),
+            gutter_decorations_width: px(0.),
+            ghost_lines: None,
+            spacer_rows: Vec::new(),
+            gutter_side: crate::Side::Left,
+            gutter_order: crate::input::GutterColumn::DEFAULT_ORDER,
+            text_origin_x: px(0.),
+            gutter_origin_x: px(0.),
+            text_width: px(0.),
             space_width: px(0.),
             cursor_bounds: None,
             text_align: TextAlign::Left,

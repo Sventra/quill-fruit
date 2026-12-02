@@ -29,6 +29,9 @@ gpui_message_ids! {
     /// Quill: ask the app about a quit the OS started now that the app is
     /// not borrowed (see `WindowsPlatformInner::handle_query_end_session`).
     WM_GPUI_QUIT_REQUEST_LATER = WM_USER + 13;
+    /// The vsync thread saw the window become presentable or stop being so
+    /// (upstream's id is `WM_USER + 11`, which Quill already uses).
+    WM_GPUI_PRESENTABILITY_CHANGED = WM_USER + 14;
 }
 
 impl GpuiMessageId {
@@ -103,7 +106,7 @@ mod tests {
 
     #[test]
     fn ids_gpui_does_not_use_are_not_gpui_messages() {
-        for raw in [WM_USER, WM_USER + 8, WM_USER + 9, WM_USER + 14] {
+        for raw in [WM_USER, WM_USER + 8, WM_USER + 9, WM_USER + 15] {
             assert_eq!(GpuiMessageId::from_raw(raw), None);
         }
     }

@@ -6,7 +6,7 @@ use super::NewChatDialog;
 use crate::ui::app::QuillApp;
 use crate::ui::group_edit_box::photo::PHOTO_PX;
 use crate::ui::profile_photo_sources::PhotoTarget;
-use crate::ui::shell::{DialogKind, dialog_title};
+use crate::ui::shell::{DialogKind, dialog_heading};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -56,16 +56,16 @@ impl QuillApp {
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(dialog_title(tr(kind_title(dialog.kind))))
+                .child(dialog_heading(tr(kind_title(dialog.kind))))
                 .child(self.new_chat_menu(dialog, cx))
                 .into_any_element(),
             NewChatStep::Info | NewChatStep::Done(_) => {
-                dialog_title(tr(kind_title(dialog.kind))).into_any_element()
+                dialog_heading(tr(kind_title(dialog.kind))).into_any_element()
             }
             NewChatStep::AutoDelete => {
-                dialog_title(tr(keys::MANAGE_MESSAGES_TTL_TITLE)).into_any_element()
+                dialog_heading(tr(keys::MANAGE_MESSAGES_TTL_TITLE)).into_any_element()
             }
-            NewChatStep::Type(_) => dialog_title(tr(if dialog.kind == NewChatKind::Channel {
+            NewChatStep::Type(_) => dialog_heading(tr(if dialog.kind == NewChatKind::Channel {
                 keys::MANAGE_PEER_CHANNEL_TYPE
             } else {
                 keys::MANAGE_PEER_GROUP_TYPE
@@ -96,7 +96,7 @@ impl QuillApp {
                 h_flex()
                     .items_baseline()
                     .gap_2()
-                    .child(dialog_title(tr(keys::PROFILE_ADD_PARTICIPANT)))
+                    .child(dialog_heading(tr(keys::PROFILE_ADD_PARTICIPANT)))
                     .children(counter.map(|text| div().text_sm().text_color(muted).child(text)))
                     .into_any_element()
             }
@@ -117,6 +117,10 @@ impl QuillApp {
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 let value = value.clone();
                 let owner = owner.clone();
+                let label = match &value {
+                    Some(value) => format!("{} {value}", tr(keys::MANAGE_MESSAGES_TTL_MENU)),
+                    None => tr(keys::MANAGE_MESSAGES_TTL_MENU).to_string(),
+                };
                 menu.item(
                     PopupMenuItem::element(move |_, cx| {
                         h_flex()
@@ -129,6 +133,7 @@ impl QuillApp {
                                 div().text_color(cx.theme().muted_foreground).child(value)
                             }))
                     })
+                    .accessibility_label(label)
                     .icon(IconName::Timer)
                     .on_click(move |_, window, cx| {
                         let _ = owner.update(cx, |this, cx| {

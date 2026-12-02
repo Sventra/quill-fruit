@@ -1,13 +1,27 @@
 # Changes made by the Quill project
 
-This directory is gpui-base 0.11.0 from crates.io (Apache-2.0, `LICENSE-APACHE`),
-used through `[patch.crates-io]` in Quill's `Cargo.toml`. The commit "Vendor gpui-base and gpui-component 0.11.0 unmodified from crates.io"
+This directory is gpui-base 0.12.0 from crates.io (Apache-2.0, `LICENSE-APACHE`),
+used through `[patch.crates-io]` in Quill's `Cargo.toml`. The commit "Vendor the unmodified gpui-base 0.12.0 registry copy"
 added the unmodified registry copy, so `git diff <that commit> -- third_party/gpui-base`
 shows every change. (The patch was first made on 0.7.0, vendored in `eb465597`,
 carried to 0.7.1 in `docs/decisions/codex-gpui-kit-0.7.1.md`, to 0.7.3 in
 `docs/decisions/gpui-kit-0-7-3.md` and to 0.8.0 in
-`docs/decisions/gpui-kit-0-8-0.md`, to 0.8.1 in `docs/decisions/gpui-kit-0-8-1.md`, and to 0.11.0 in
-`docs/decisions/gpui-kit-0-11-0.md`.)
+`docs/decisions/gpui-kit-0-8-0.md`, to 0.8.1 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.11.0 in
+`docs/decisions/gpui-kit-0-11-0.md`, and to 0.12.0 in `docs/decisions/gpui-kit-0-12-0.md`.)
+
+0.12.0 note: upstream places rows by walking down from the first visible
+row, with spacer rows between lines (`LastLayout::spacers`, `row_extents`,
+`row_at`), and added ghost lines, a gutter on either side (`text_origin_x`,
+`gutter_side`), `hit_test` and `row_bounds`, decoration font spans
+(`FontSpan`), a `DisplayMap` version and spell checking
+(`misspellings_shown`). Quill's engine takes the walk: a line's height is
+still `LineLayout::size(line_height)` (every row, laid out or not), and rows
+sit at `line_top + row_top(row)`. The decoration font spans are wrapped
+together with the formatting spans' (`effective_fonts`, with the formatting
+change winning where both cover a byte), through one row rewrap
+(`rewrap_rows_of`). Quill's `caret_bounds` and `range_to_rects` measure from
+`text_origin_x`. The highlights compose formatting spans, then decoration
+layers, then misspelled words. `benches/` is removed with its dev-dependencies.
 
 0.11.0 note: upstream moved the input to a new row model (`f64` scrolling,
 rows placed by `local_row_y` and aligned one by one by `LineLayout::row_x`)

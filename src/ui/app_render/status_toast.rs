@@ -8,6 +8,7 @@ use crate::ui::glass::{GlassRole, GlassSurface as _};
 use crate::ui::status_note::{NoteClick, NoteKind, StatusNote};
 use crate::ui::surface_reveal;
 use gpui_kit::TestSupportExt;
+use gpui_kit::component::live_region::LiveRegion;
 use quill::ids::ChatId;
 
 /// The pill's widest line, so a long failure wraps instead of stretching.
@@ -183,7 +184,8 @@ impl QuillApp {
 
     /// The toast, centred over the conversation pane (`left` and `right`
     /// are the space the other columns take). Hovering pauses its timer, a
-    /// click dismisses it; failures are announced as alerts.
+    /// click dismisses it. Its text is a live region, so a screen reader
+    /// reads each toast as it appears, a failure interrupting current speech.
     pub(super) fn status_toast_layer(
         &self,
         note: &StatusNote,
@@ -196,7 +198,6 @@ impl QuillApp {
             bottom,
         } = insets;
         let error = note.kind() == NoteKind::Error;
-        let role = if error { Role::Alert } else { Role::Status };
         // How far in the toast is (`status_toast_in`): it rises the last
         // `TOAST_RISE` px while it fades in.
         let shown = self.frame.surfaces.toast_shown.get();
@@ -216,8 +217,6 @@ impl QuillApp {
                     // A click dismisses the toast and nothing under it (a
                     // message, or the media viewer's backdrop).
                     .occlude()
-                    .role(role)
-                    .aria_label(note.text().to_string())
                     .cursor_pointer()
                     .max_w(px(TOAST_MAX_WIDTH))
                     .px_3()
@@ -240,11 +239,11 @@ impl QuillApp {
                         this.hover_status_toast(*hovered, cx);
                     }))
                     .on_click(cx.listener(|this, _, _, cx| this.dismiss_status_toast(cx)))
-                    .child(
-                        div()
-                            .line_clamp(TOAST_MAX_LINES)
-                            .child(note.text().to_string()),
-                    ),
+                    .child({
+                        let text = LiveRegion::new("status-toast-text", note.text().to_string())
+                            .line_clamp(TOAST_MAX_LINES);
+                        if error { text.assertive() } else { text }
+                    }),
             )
     }
 

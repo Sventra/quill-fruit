@@ -222,6 +222,7 @@ impl QuillApp {
                                 .debug_selector(|| "live-story-remove-stars".into())
                                 .child(tr(keys::VIDEO_STREAM_REMOVE_STARS))
                         })
+                        .accessibility_label(tr(keys::VIDEO_STREAM_REMOVE_STARS))
                         .on_click(move |_, _, cx| {
                             let _ = remove.update(cx, |this, cx| this.clear_live_stars(cx));
                         }),
@@ -367,6 +368,7 @@ impl QuillApp {
                     let mut menu = menu.label(tr(keys::SEND_AS_TITLE));
                     for (sender, name, photo, needs_premium) in rows.clone() {
                         let owner = owner.clone();
+                        let label = name.clone();
                         menu = menu.item(
                             PopupMenuItem::element(move |_, _| {
                                 div()
@@ -380,6 +382,7 @@ impl QuillApp {
                                     ))
                                     .child(div().min_w_0().truncate().child(name.clone()))
                             })
+                            .accessibility_label(label)
                             .checked(sender == current)
                             .disabled(needs_premium)
                             .on_click(move |_, _, cx| {

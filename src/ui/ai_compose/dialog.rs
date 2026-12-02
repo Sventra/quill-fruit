@@ -5,7 +5,7 @@
 use super::pill_radius;
 use crate::ui::ai_compose_state::AiComposeView;
 use crate::ui::app::QuillApp;
-use crate::ui::shell::{DialogKind, QuillShell, dialog_title, scrollable_dialog_content};
+use crate::ui::shell::{DialogKind, QuillShell, dialog_heading, scrollable_dialog_content};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::dialog::Dialog;
@@ -48,7 +48,7 @@ impl QuillApp {
                     this.ai_compose_footer(cx),
                 ),
                 AiComposeView::Languages => (
-                    Some(dialog_title(tr(keys::LANGUAGES)).into_any_element()),
+                    Some(dialog_heading(tr(keys::LANGUAGES)).into_any_element()),
                     this.ai_compose_languages_view(cx),
                     this.ai_compose_languages_footer(cx),
                 ),
@@ -58,12 +58,12 @@ impl QuillApp {
                     this.ai_compose_about_footer(cx),
                 ),
                 AiComposeView::StyleEditor(_) => (
-                    Some(dialog_title(this.ai_style_editor_title()).into_any_element()),
+                    Some(dialog_heading(this.ai_style_editor_title()).into_any_element()),
                     this.ai_style_editor_view(cx),
                     this.ai_style_editor_footer(cx),
                 ),
                 AiComposeView::StyleIcon(_) => (
-                    Some(dialog_title(tr(keys::AI_COMPOSE_TONE_ICON_TITLE)).into_any_element()),
+                    Some(dialog_heading(tr(keys::AI_COMPOSE_TONE_ICON_TITLE)).into_any_element()),
                     this.ai_style_icons_view(cx),
                     this.ai_style_icons_footer(cx),
                 ),
@@ -117,7 +117,7 @@ impl QuillApp {
             .items_center()
             .gap_1p5()
             .pr(px(CLOSE_BUTTON_ROOM))
-            .child(dialog_title(tr(keys::AI_COMPOSE_TITLE)))
+            .child(dialog_heading(tr(keys::AI_COMPOSE_TITLE)))
             .when(loading, |row| {
                 row.child(
                     Icon::new(IconName::Sparkles)

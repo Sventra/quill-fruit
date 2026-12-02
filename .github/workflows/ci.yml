@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: app name copy
@@ -217,7 +217,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: apt dependencies (WebKitGTK, Xvfb)
@@ -269,7 +269,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         if: steps.changed.outputs.run == 'true'
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           components: clippy
       - uses: Swatinem/rust-cache@v2
         if: steps.changed.outputs.run == 'true'
@@ -303,7 +303,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: tests (network watcher, Windows)
         timeout-minutes: 10
@@ -339,7 +339,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: cargo check (UI, all targets)
         run: cargo check --features demo-capture --all-targets --locked
@@ -376,7 +376,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: widget runtime tests (painter)
         run: >-
@@ -412,7 +412,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: build UI binary
         run: cargo build --features demo-capture --locked --bin quill
@@ -465,7 +465,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         if: steps.changed.outputs.run == 'true'
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
         if: steps.changed.outputs.run == 'true'
       - name: Metal toolchain
@@ -489,7 +489,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
       - name: tests (text contract, input engine)
         run: |
@@ -511,7 +511,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.20.2,cargo-about@0.9.2

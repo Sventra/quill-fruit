@@ -1,15 +1,23 @@
 # Changes made by the Quill project
 
-This directory is gpui-pre-macos 0.3.14 from crates.io (Apache-2.0,
+This directory is gpui-pre-macos 0.3.15 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), GPUI's macOS platform, used through `[patch.crates-io]` in
-Quill's `Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.14 registry copy of gpui-pre-macos" added the unmodified registry copy
+Quill's `Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.15 registry copy of gpui-pre-macos" added the unmodified registry copy
 (without the registry's `.cargo-ok`, `.cargo_vcs_info.json`,
 `Cargo.toml.orig` and `Cargo.lock`), so
 `git diff <that commit> -- third_party/gpui-pre-macos` shows every change. (The
 patch was first made on 0.3.7, carried to 0.3.8 in
 `docs/decisions/codex-gpui-kit-0.7.1.md`, where `step` kept 0.3.8's frame
-signal timestamps, and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, and to 0.3.14 in
-`docs/decisions/gpui-kit-0-11-0.md`.)
+signal timestamps, and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, and to 0.3.15 in
+`docs/decisions/gpui-kit-0-12-0.md`.)
+
+0.3.15 note: upstream's window now drives frames from the view's
+`CADisplayLink` on macOS 14 and later (`DisplayLink`, `DisplayLinkFrames`,
+`draw_after_input`). Quill keeps its on-demand `CAMetalDisplayLink` (see
+`gpui-pre-apple`), so `src/window.rs` and `src/display_link.rs` are Quill's
+0.3.14 files, whose only upstream changes were that switch, and `Cargo.toml`
+keeps Quill's `objc2-quartz-core` block. Background:
+`docs/decisions/gpui-kit-0-12-0.md`.
 
 0.3.14 note: upstream now posts and dismisses notifications from a worker
 thread of its own, so Quill's `gpui-notifications` worker (below) is dropped

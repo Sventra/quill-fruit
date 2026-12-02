@@ -1303,6 +1303,15 @@ impl WindowsWindowInner {
         None
     }
 
+    /// The vsync thread saw the window become presentable or stop being so.
+    /// Cloaking, e.g. switching virtual desktops, sends the window no message
+    /// of its own.
+    /// Quill: `handle_gpui_events` checked the validation number.
+    fn handle_presentability_changed(self: &Rc<Self>) -> Option<isize> {
+        self.report_visibility();
+        Some(0)
+    }
+
     // The window procedure can run while GPUI is updating this window (e.g.
     // `ShowWindow` from an action handler), so deliver observers after that
     // update completes, as activation does. The state is read at delivery so
@@ -1328,7 +1337,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_gpui_events(
-        &self,
+        self: &Rc<Self>,
         handle: HWND,
         message: u32,
         wparam: WPARAM,
@@ -1344,6 +1353,7 @@ impl WindowsWindowInner {
             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(handle, lparam),
             WM_GPUI_DESTROY_AFTER_DEVICE_LOST => self.handle_destroy_after_device_lost(handle),
+            WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(),
             // Quill: never panics on a message id (upstream: `unreachable!()`).
             _ => None,
         }

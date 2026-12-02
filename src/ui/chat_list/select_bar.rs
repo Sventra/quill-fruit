@@ -159,17 +159,11 @@ impl QuillApp {
             .dropdown_menu(move |mut menu, _, _| {
                 for action in SelectBarAction::OVERFLOW {
                     let owner = owner.clone();
+                    let item = PopupMenuItem::new(action.label(facts)).icon(action.icon(facts));
                     let item = if action == SelectBarAction::Delete {
-                        // The kit menu item has no danger style, so draw the
-                        // row in the destructive colour, like the chat row
-                        // menu's "Delete chat".
-                        let label = action.label(facts);
-                        PopupMenuItem::element(move |_, _| {
-                            div().text_color(danger_bright()).child(label)
-                        })
-                        .icon(Icon::new(action.icon(facts)).text_color(danger_bright()))
+                        item.danger()
                     } else {
-                        PopupMenuItem::new(action.label(facts)).icon(action.icon(facts))
+                        item
                     };
                     menu = menu.item(item.on_click(move |_, _, cx| {
                         let _ = owner.update(cx, |this, cx| action.run(this, cx));

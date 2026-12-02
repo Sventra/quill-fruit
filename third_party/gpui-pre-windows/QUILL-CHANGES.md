@@ -1,14 +1,24 @@
 # Changes made by the Quill project
 
-This directory is gpui-pre-windows 0.3.14 from crates.io (Apache-2.0,
+This directory is gpui-pre-windows 0.3.15 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), GPUI's Windows platform, used through `[patch.crates-io]`
-in Quill's `Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.14 registry copy of gpui-pre-windows" added the unmodified registry copy
+in Quill's `Cargo.toml`. The commit "Vendor the unmodified gpui-pre 0.3.15 registry copy of gpui-pre-windows" added the unmodified registry copy
 (without the registry's `.cargo-ok`, `.cargo_vcs_info.json`,
 `Cargo.toml.orig` and `Cargo.lock`), so
 `git diff <that commit> -- third_party/gpui-pre-windows` shows every change.
 (The patch was first made on 0.3.7, carried to 0.3.8 in
-`docs/decisions/codex-gpui-kit-0.7.1.md` and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, and to 0.3.14 in
-`docs/decisions/gpui-kit-0-11-0.md`.)
+`docs/decisions/codex-gpui-kit-0.7.1.md` and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, and to 0.3.15 in
+`docs/decisions/gpui-kit-0-12-0.md`.)
+
+0.3.15 note: upstream reports a cloaked window (another virtual desktop, a
+hidden tab) as not presentable (`is_window_presentable`, a
+`WM_GPUI_PRESENTABILITY_CHANGED` message) and dropped its NVIDIA and AMD driver
+probes. Quill takes both. The message id is `WM_USER + 14`, since Quill's
+`DESTROY_AFTER_DEVICE_LOST` already holds `WM_USER + 11`. The vsync thread
+checks presentability for parked windows too and posts the change, but parks
+and wakes frames by `is_window_shown` (visible and not minimized), so a
+cloaked window's frame demand is not dropped; an uncloak while every window is
+parked is reported at the next demand. Compile-checked only.
 
 0.3.14 note: upstream draws opaque quads first in a depth pre-pass. A frame
 with glass draws without it and without a depth view (a lens batch rebinds
