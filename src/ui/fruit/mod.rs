@@ -6,6 +6,7 @@
 
 pub(in crate::ui) mod controls;
 mod demo;
+mod pane;
 mod settings_section;
 
 use super::app::QuillApp;

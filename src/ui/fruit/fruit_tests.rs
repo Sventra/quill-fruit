@@ -442,3 +442,19 @@ fn dark_text_on_glass_sets_the_card_ink(cx: &mut TestAppContext) {
     set_fruit(&app, vcx, false);
     assert_eq!(super::card_ink(), None);
 }
+
+#[gpui_kit::test]
+fn paned_puts_the_conversation_in_its_own_pane(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-paned");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    assert!(vcx.debug_bounds("fruit-chat-pane").is_none());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.layout = quill::fruit::FruitLayout::Paned);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-chat-pane").is_some());
+    set_fruit(&app, vcx, false);
+    assert!(vcx.debug_bounds("fruit-chat-pane").is_none());
+}
