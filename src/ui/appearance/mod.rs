@@ -161,6 +161,7 @@ impl QuillApp {
         }
         self.sync_omarchy_watch(cx);
         crate::ui::reduce_motion_probe::apply(cx);
+        self.sync_fruit_ink();
         super::chat_theme::set_bubble_alpha(match fruit {
             quill::fruit::FruitLook::On(spec) => quill::fruit::flare::bubble_alpha(
                 &spec,
@@ -174,6 +175,7 @@ impl QuillApp {
             quill::fruit::material(self.appearance.material, fruit),
             self.appearance.glass_tuning,
             hc || super::chat_theme::high_contrast(),
+            fruit.is_on().then_some(self.appearance.fruit.glass),
             cx,
         );
         // Quill's themes and high contrast take the single accent of old.

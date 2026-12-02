@@ -296,6 +296,61 @@ pub(crate) fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> L
     }
 }
 
+/// Fruit design's panes and controls: Tinted is a deep frost of the
+/// flare's night, so white text reads over any palette; Clear lets the
+/// flare through with a light frost. Media glass keeps its own recipe.
+pub(crate) fn fruit(
+    style: LensStyle,
+    role: GlassRole,
+    glass: quill::fruit::FruitGlass,
+) -> LensStyle {
+    if is_media(role) {
+        return style;
+    }
+    let LensMaterial::Clear {
+        bend,
+        frost,
+        blur,
+        blur_mix,
+    } = style.material
+    else {
+        return style;
+    };
+    match glass {
+        quill::fruit::FruitGlass::Tinted => LensStyle {
+            color: FRUIT_TINT.into(),
+            material: LensMaterial::Clear {
+                bend,
+                frost: frost.max(FRUIT_TINTED_FROST),
+                blur: blur.max(px(FRUIT_BLUR)),
+                blur_mix,
+            },
+            ..style
+        },
+        quill::fruit::FruitGlass::Clear => LensStyle {
+            material: LensMaterial::Clear {
+                bend,
+                frost: frost * FRUIT_CLEAR_SHARE,
+                blur,
+                blur_mix,
+            },
+            ..style
+        },
+    }
+}
+
+/// Tinted Fruit glass: a deep violet-black frost.
+const FRUIT_TINT: Rgba = Rgba {
+    r: 0.07,
+    g: 0.055,
+    b: 0.12,
+    a: 1.0,
+};
+const FRUIT_TINTED_FROST: f32 = 0.6;
+const FRUIT_BLUR: f32 = 14.0;
+/// Clear Fruit glass keeps this share of the shipped frost.
+const FRUIT_CLEAR_SHARE: f32 = 0.35;
+
 /// How far the highlight's tint leans from the background to the accent.
 const HIGHLIGHT_TINT: f32 = 0.25;
 

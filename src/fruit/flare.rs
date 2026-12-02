@@ -182,6 +182,30 @@ pub fn bubble_alpha(spec: &FlareSpec, fill: u32, wanted: f32, keep_readable: boo
         .unwrap_or(1.0)
 }
 
+/// Whether text on Fruit's glass cards is dark. Light and Dark are the
+/// person's fixed choice; Auto is dark only over Clear glass when the
+/// palette is light on the whole (Tinted glass is a deep frost: white text
+/// always reads there). One ink per card, so it never flickers.
+pub fn ink_is_dark(
+    spec: &FlareSpec,
+    glass: super::prefs::FruitGlass,
+    text: super::prefs::TextOnGlass,
+) -> bool {
+    use super::prefs::{FruitGlass, TextOnGlass};
+    match (text, glass) {
+        (TextOnGlass::Dark, _) => true,
+        (TextOnGlass::Light, _) | (TextOnGlass::Auto, FruitGlass::Tinted) => false,
+        (TextOnGlass::Auto, FruitGlass::Clear) => {
+            // The colour under the middle of a full-height card: the bands
+            // take about 20, 10, 15, 15 and 40% of the height.
+            let [_, _, _, pulse, _] = spec.colors;
+            // Dark text wins once that backdrop is brighter than the point
+            // where black and white text have equal contrast.
+            luminance(channels(pulse)) > 0.18
+        }
+    }
+}
+
 /// The flare's field at `uv` (`uv.1` is 0 at the edge the glow comes from),
 /// for an area `aspect` times as wide as it is tall, at time `t`.
 pub fn field(spec: &FlareSpec, uv: (f32, f32), aspect: f32, t: f32) -> Field {

@@ -40,6 +40,8 @@ struct GlassState {
     /// Whether the GPU is a software rasterizer, once a window has said.
     software_adapter: Option<bool>,
     look: GlassLook,
+    /// Fruit design's glass, while Fruit is on.
+    fruit: Option<quill::fruit::FruitGlass>,
 }
 
 impl Global for GlassState {}
@@ -71,6 +73,10 @@ pub(crate) fn lens(role: GlassRole, cx: &App) -> Option<LensStyle> {
         .look
         .is_glass()
         .then(|| recipes::recipe(role, &cx.theme().colors, &state.tuning))
+        .map(|style| match state.fruit {
+            Some(glass) => recipes::fruit(style, role, glass),
+            None => style,
+        })
 }
 
 /// The kit's popovers and toasts ask through this.
@@ -99,6 +105,7 @@ fn update(cx: &mut App, change: impl FnOnce(&mut GlassState)) {
         system: probe::SystemGlass::default(),
         software_adapter: None,
         look: GlassLook::Solid(SolidReason::Off),
+        fruit: None,
     });
     change(&mut state);
     if state.software_adapter.is_none() && state.material == Material::Glass {
@@ -109,7 +116,9 @@ fn update(cx: &mut App, change: impl FnOnce(&mut GlassState)) {
         return;
     }
     let redraw = before.is_none_or(|before| {
-        before.look != state.look || (state.look.is_glass() && before.tuning != state.tuning)
+        before.look != state.look
+            || (state.look.is_glass()
+                && (before.tuning != state.tuning || before.fruit != state.fruit))
     });
     cx.set_global(state);
     if redraw {
@@ -135,9 +144,11 @@ pub(crate) fn set_choice(
     material: Material,
     tuning: GlassTuning,
     high_contrast_theme: bool,
+    fruit: Option<quill::fruit::FruitGlass>,
     cx: &mut App,
 ) {
     update(cx, |state| {
+        state.fruit = fruit;
         state.material = material;
         state.tuning = tuning;
         state.high_contrast_theme = high_contrast_theme;

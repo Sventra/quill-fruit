@@ -228,3 +228,17 @@ fn bubble_alpha_is_the_persons_unless_white_text_needs_more() {
     };
     assert_eq!(bubble_alpha(&dark, fill, 0.15, true), 0.15);
 }
+
+#[test]
+fn auto_ink_is_dark_only_over_clear_glass_on_a_light_palette() {
+    use crate::fruit::{FruitGlass, TextOnGlass};
+    let light = FlareSpec {
+        colors: [0xf2f2f7, 0xe6e6ee, 0xd0d0dc, 0xb8b8c8, 0xa0a0b0],
+        ..spec()
+    };
+    assert!(ink_is_dark(&light, FruitGlass::Clear, TextOnGlass::Auto));
+    assert!(!ink_is_dark(&light, FruitGlass::Tinted, TextOnGlass::Auto));
+    assert!(!ink_is_dark(&spec(), FruitGlass::Clear, TextOnGlass::Auto));
+    assert!(ink_is_dark(&spec(), FruitGlass::Tinted, TextOnGlass::Dark));
+    assert!(!ink_is_dark(&light, FruitGlass::Clear, TextOnGlass::Light));
+}

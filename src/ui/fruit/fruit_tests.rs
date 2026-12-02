@@ -419,3 +419,26 @@ fn bubbles_take_fruits_opacity_and_go_back_when_off(cx: &mut TestAppContext) {
     set_fruit(&app, vcx, false);
     assert_eq!(alpha(), 1.0);
 }
+
+#[gpui_kit::test]
+fn dark_text_on_glass_sets_the_card_ink(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-ink");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    assert_eq!(super::card_ink(), None);
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.text = quill::fruit::TextOnGlass::Dark;
+        });
+    });
+    frames(vcx);
+    assert!(super::card_ink().is_some());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.text = quill::fruit::TextOnGlass::Light);
+    });
+    frames(vcx);
+    assert_eq!(super::card_ink(), None);
+    set_fruit(&app, vcx, false);
+    assert_eq!(super::card_ink(), None);
+}
