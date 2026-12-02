@@ -15,6 +15,8 @@ mod areas_draw;
 mod bars;
 mod canvas;
 mod compose;
+#[cfg(feature = "demo-capture")]
+mod demo;
 pub(super) mod enhance;
 mod flow;
 mod input;

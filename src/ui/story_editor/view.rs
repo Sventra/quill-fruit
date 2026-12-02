@@ -189,7 +189,7 @@ impl QuillApp {
                     cx.stop_propagation();
                 }
             }))
-            .bg(gpui_kit::rgb(0x0b0b0c).opacity(0.97))
+            .bg(gpui_kit::rgb(0x0b0b0c))
             .text_color(gpui_kit::white())
             .child(
                 div()
