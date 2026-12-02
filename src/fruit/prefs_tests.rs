@@ -84,3 +84,12 @@ fn prefs_round_trip() {
     let back: FruitPrefs = serde_json::from_str(&json).expect("back");
     assert_eq!(back, prefs);
 }
+
+#[test]
+fn as_custom_keeps_the_colours_shown() {
+    let lagoon = FruitPrefs::default().with_palette(FruitPalette::Lagoon);
+    let custom = lagoon.as_custom();
+    assert_eq!(custom.palette, FruitPalette::Custom);
+    assert_eq!(custom.colors(), LAGOON);
+    assert_eq!(custom.as_custom(), custom);
+}

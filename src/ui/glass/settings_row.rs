@@ -7,7 +7,7 @@ use crate::ui::QuillApp;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::theme::ActiveTheme;
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use quill::glass::{GlassLook, Material, SolidReason};
@@ -44,6 +44,8 @@ impl QuillApp {
         };
         let control = Switch::new("appearance-glass-effects")
             .checked(self.appearance.material == Material::Glass)
+            // Fruit design draws glass while it is on.
+            .disabled(self.fruit_look().is_on())
             .accessibility_label(label)
             .on_click(cx.listener(|this, &on, _, cx| {
                 let material = if on { Material::Glass } else { Material::Solid };
@@ -78,7 +80,12 @@ impl QuillApp {
                             .child(tr(caption(look))),
                     ),
             )
-            .child(div().flex_none().child(control));
+            .child(
+                div()
+                    .flex_none()
+                    .debug_selector(|| "appearance-glass-switch".into())
+                    .child(control),
+            );
         // The dials show while glass does: a paused look has its caption.
         let tuner = look
             .is_glass()
@@ -89,6 +96,7 @@ impl QuillApp {
             .flex_col()
             .gap_4()
             .child(row)
+            .children(self.fruit_manages_note("fruit-manages-glass", cx))
             .children(tuner)
             .into_any_element();
         self.setting_spot(&["appearance.glass_effects"], section, cx)

@@ -79,6 +79,14 @@ pub(super) const ENTRIES: &[Entry] = &[
         "padding",
         "smaller rows",
     ]),
+    Entry::new("appearance.fruit_design", P, keys::Q_PREFS_FRUIT_DESIGN).keywords(&[
+        "fruit",
+        "flare",
+        "gradient",
+        "animated background",
+        "glass",
+        "grain",
+    ]),
     Entry::new("appearance.glass_effects", P, keys::Q_PREFS_GLASS_EFFECTS).keywords(&[
         "liquid glass",
         "transparency",
