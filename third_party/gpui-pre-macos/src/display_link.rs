@@ -3,20 +3,21 @@
 // display is kept for video pacing. See third_party/gpui-pre-macos/QUILL-CHANGES.md.
 //! Frame pacing for macOS windows.
 //!
-//! Each window is paced by a `CAMetalDisplayLink` on its layer, which runs on
-//! the main run loop and hands out the drawable of each frame. Quill runs the
-//! link only while the display should pace frames (`link_pace`). A lone draw
-//! comes from the frame waker through this module's dispatch source, with the
-//! link stopped, and takes its drawable from the layer.
+//! Each window is paced by its view's `CADisplayLink` on the main run loop.
+//! The link only paces: every frame takes its drawable from the layer and
+//! presents it at once. Quill runs the link only while the display should
+//! pace frames (`link_pace`) and pauses it in between, so an idle window gets
+//! no callbacks. A lone draw comes from the frame waker through this module's
+//! dispatch source, with the link paused.
 
-use anyhow::{Context as _, Result};
 use core_graphics::display::CGDirectDisplayID;
 use dispatch2::{
     _dispatch_source_type_data_add, DispatchObject, DispatchQueue, DispatchRetained, DispatchSource,
 };
-use gpui_apple::display_link::MetalFrameSource;
+use gpui_apple::display_link::DisplayLink;
 use objc2::MainThreadMarker;
-use objc2_quartz_core::{CACurrentMediaTime, CAMetalDisplayLinkUpdate, CAMetalLayer};
+use objc2_app_kit::NSView;
+use objc2_quartz_core::CACurrentMediaTime;
 use scheduler::Instant;
 use std::{
     collections::BTreeMap,
@@ -46,16 +47,12 @@ pub fn present_timing(
         .map_or((None, None), |(present, period)| (Some(*present), *period))
 }
 
-/// Quill: record the present time of a link update on `display_id`.
-pub(crate) fn note_present(
-    display_id: CGDirectDisplayID,
-    update: &CAMetalDisplayLinkUpdate,
-    period: Option<Duration>,
-) {
+/// Quill: record the present time of a link tick on `display_id`: `target`
+/// is the tick's `targetTimestamp`.
+pub(crate) fn note_present(display_id: CGDirectDisplayID, target: f64, period: Option<Duration>) {
     // The vsync the frame must be ready for, one refresh ahead: what the
     // clock and players time a frame against. The presentation time adds
     // the compositor's latency, which no draw can shorten.
-    let target = update.targetTimestamp();
     let ahead = target - CACurrentMediaTime();
     let Some(present) = present_instant(Instant::now(), ahead) else {
         return;
@@ -77,11 +74,13 @@ fn present_instant(now: Instant, ahead_secs: f64) -> Option<Instant> {
     }
 }
 
-/// A window's frame requests: its display link while one runs, and a
+/// A window's frame requests: its view's display link while it runs, and a
 /// dispatch source that asks for a step on the main queue from any thread.
 pub struct WindowFrameSource {
     frame_requests: DispatchRetained<DispatchSource>,
-    link: Option<MetalFrameSource>,
+    /// Made on the first start and paused between bursts; it lives as long
+    /// as the window.
+    link: Option<DisplayLink>,
 }
 
 impl WindowFrameSource {
@@ -106,27 +105,40 @@ impl WindowFrameSource {
         }
     }
 
+    /// Runs `view`'s display link, making it on the first start. Only the
+    /// first start's `callback` is kept.
     pub fn start(
         &mut self,
-        layer: &CAMetalLayer,
+        view: &NSView,
         main_thread: MainThreadMarker,
-        callback: impl Fn(&CAMetalDisplayLinkUpdate) + 'static,
-    ) -> Result<()> {
-        self.stop();
-        self.link = Some(
-            MetalFrameSource::new(layer, main_thread, callback)
-                .context("CAMetalDisplayLink is unavailable")?,
-        );
-        Ok(())
+        callback: impl Fn() + 'static,
+    ) {
+        let link = self.link.get_or_insert_with(|| {
+            DisplayLink::new_paused(
+                main_thread,
+                // SAFETY: `DisplayLink` supplies a target implementing `selector`.
+                |target, selector| unsafe { view.displayLinkWithTarget_selector(target, selector) },
+                callback,
+            )
+        });
+        link.set_paused(false);
     }
 
     pub fn stop(&mut self) {
-        self.link = None;
+        if let Some(link) = &self.link {
+            link.set_paused(true);
+        }
     }
 
     /// Quill: whether the display is pacing this window's frames.
     pub fn is_running(&self) -> bool {
-        self.link.is_some()
+        self.link.as_ref().is_some_and(|link| !link.is_paused())
+    }
+
+    /// Quill: when the current tick's frame is due on screen, in
+    /// `CACurrentMediaTime` seconds.
+    pub fn target_timestamp(&self) -> Option<f64> {
+        self.link.as_ref().map(DisplayLink::target_timestamp)
     }
 
     /// Quill: the dispatch source that delivers this window's steps on the
@@ -139,7 +151,8 @@ impl WindowFrameSource {
 
 impl Drop for WindowFrameSource {
     fn drop(&mut self) {
-        self.stop();
+        // Dropping the link invalidates it.
+        self.link = None;
         // Cancelling guarantees the event handler never runs again; its
         // context points at the window's native view, which may be
         // deallocated after this.
@@ -150,28 +163,6 @@ impl Drop for WindowFrameSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use objc2::AnyThread;
-    use objc2_quartz_core::CAMetalDisplayLink;
-
-    #[test]
-    fn a_renderer_draws_normally_after_its_display_link_is_invalidated() {
-        if !MetalFrameSource::is_available() {
-            return;
-        }
-        let mut renderer =
-            crate::renderer::MetalRenderer::new(Default::default(), false, false).unwrap();
-        renderer.update_drawable_size(gpui::size(gpui::DevicePixels(64), gpui::DevicePixels(64)));
-        let layer = renderer.layer().expect("window renderer has a layer");
-        // The link is never added to a run loop: attaching it to the layer is
-        // the state under test.
-        let link = CAMetalDisplayLink::initWithMetalLayer(CAMetalDisplayLink::alloc(), layer);
-        renderer.set_display_link_attached(true);
-        renderer.draw(&gpui::Scene::default());
-
-        link.invalidate();
-        renderer.set_display_link_attached(false);
-        renderer.draw(&gpui::Scene::default());
-    }
 
     #[test]
     fn present_times_can_fall_on_either_side_of_now() {

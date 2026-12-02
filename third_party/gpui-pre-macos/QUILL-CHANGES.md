@@ -13,11 +13,14 @@ signal timestamps, and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10
 
 0.3.15 note: upstream's window now drives frames from the view's
 `CADisplayLink` on macOS 14 and later (`DisplayLink`, `DisplayLinkFrames`,
-`draw_after_input`). Quill keeps its on-demand `CAMetalDisplayLink` (see
-`gpui-pre-apple`), so `src/window.rs` and `src/display_link.rs` are Quill's
-0.3.14 files, whose only upstream changes were that switch, and `Cargo.toml`
-keeps Quill's `objc2-quartz-core` block. Background:
-`docs/decisions/gpui-kit-0-12-0.md`.
+`draw_after_input`). Quill took the view link afterwards
+(`docs/decisions/view-display-link.md`), with its own pacing:
+`display_link.rs` keeps a window's `gpui_apple::display_link::DisplayLink`,
+made on the first start and paused, never invalidated, between bursts;
+`link_pace` still decides when it runs, and upstream's `DisplayLinkFrames` is
+not used. `src/window.rs` draws right after a key press (`draw_after_input`)
+while the link runs and GPUI wants a frame that this refresh has not had
+(`TickState`); with the link paused, the frame waker already draws at once.
 
 0.3.14 note: upstream now posts and dismisses notifications from a worker
 thread of its own, so Quill's `gpui-notifications` worker (below) is dropped
@@ -268,5 +271,4 @@ Changed by the Quill project in 2026 (docs/decisions/snapshot-transitions.md):
 Changed by the Quill project in 2026 (docs/decisions/glass-display-link.md):
 `src/window.rs` draws a frame inside `objc2::exception::catch`, so an
 Objective-C exception costs the frame instead of unwinding through GPUI and
-dropping the window, and asks for a presentation in the next step while the
-renderer `owes_present`. `Cargo.toml` turns on `objc2`'s `exception` feature.
+dropping the window. `Cargo.toml` turns on `objc2`'s `exception` feature.

@@ -56,3 +56,10 @@ next update presented the real glass, and the window stayed.
 
 Quit Quill (right-click the Dock icon, Quit) and open it again. Turning
 Glass effects off avoids it until the fix ships.
+
+## Later
+
+The `CAMetalDisplayLink` is gone (`docs/decisions/view-display-link.md`):
+every frame takes its drawable from the layer, so the link-only rules here
+(`drawables.rs`, `owes_present`) were removed. The exception catch around a
+frame's draw stays.
