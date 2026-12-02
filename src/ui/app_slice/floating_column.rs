@@ -92,7 +92,8 @@ impl QuillApp {
             .child(
                 div()
                     .absolute()
-                    .top(gutter)
+                    // Fruit design: the rows stop under the capsules.
+                    .top(gutter + self.history_clip_top().unwrap_or_default())
                     .bottom_0()
                     .left_0()
                     .right_0()

@@ -316,9 +316,21 @@ pub(crate) fn fruit(
     else {
         return style;
     };
+    // Apple's glass is a calm tint with a thin light edge: the shipped
+    // recipe's strong top sheen, rim light and caustic read as milky haze
+    // over a bright flare, so Fruit keeps only a trace of them.
+    let tune = LensTune {
+        reflection: style.tune.reflection * FRUIT_SHEEN_SHARE,
+        caustic: style.tune.caustic * FRUIT_SHEEN_SHARE,
+        rim: style.tune.rim * FRUIT_RIM_SHARE,
+        fresnel: style.tune.fresnel * FRUIT_RIM_SHARE,
+        ..style.tune
+    };
     match glass {
         quill::fruit::FruitGlass::Tinted => LensStyle {
             color: FRUIT_TINT.into(),
+            surface: FRUIT_TINT.into(),
+            tune,
             material: LensMaterial::Clear {
                 bend,
                 frost: frost.max(FRUIT_TINTED_FROST),
@@ -328,16 +340,22 @@ pub(crate) fn fruit(
             ..style
         },
         quill::fruit::FruitGlass::Clear => LensStyle {
+            tune,
             material: LensMaterial::Clear {
                 bend,
                 frost: frost * FRUIT_CLEAR_SHARE,
-                blur,
+                blur: blur.max(px(FRUIT_BLUR)),
                 blur_mix,
             },
             ..style
         },
     }
 }
+
+/// How much of the shipped sheen and caustic Fruit glass keeps.
+const FRUIT_SHEEN_SHARE: f32 = 0.15;
+/// How much of the shipped rim light and fresnel it keeps.
+const FRUIT_RIM_SHARE: f32 = 0.5;
 
 /// Tinted Fruit glass: a deep violet-black frost.
 const FRUIT_TINT: Rgba = Rgba {
@@ -346,8 +364,8 @@ const FRUIT_TINT: Rgba = Rgba {
     b: 0.12,
     a: 1.0,
 };
-const FRUIT_TINTED_FROST: f32 = 0.6;
-const FRUIT_BLUR: f32 = 14.0;
+const FRUIT_TINTED_FROST: f32 = 0.72;
+const FRUIT_BLUR: f32 = 24.0;
 /// Clear Fruit glass keeps this share of the shipped frost.
 const FRUIT_CLEAR_SHARE: f32 = 0.35;
 
