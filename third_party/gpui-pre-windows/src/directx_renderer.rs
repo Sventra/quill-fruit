@@ -128,6 +128,8 @@ struct DirectXResources {
 }
 
 struct DirectXRenderPipelines {
+    /// Quill: the flare's pipeline, built on the first frame with a flare.
+    flares: FlarePipeline,
     shadow_pipeline: PipelineState<Shadow>,
     quad_pipeline: PipelineState<Quad>,
     opaque_quad_pipeline: OpaqueQuadPipeline,
@@ -548,6 +550,7 @@ impl DirectXRenderer {
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
                 PrimitiveBatch::Snapshots(range) => self.draw_snapshots(scene, range),
+                PrimitiveBatch::Flares(range) => self.draw_flares(range.start, range.len()),
                 // Quill: glass copies and blurs what is under it
                 // (`backdrop_glass`); else the batch draws as its fallback
                 // quads, uploaded after the scene's own.
@@ -781,6 +784,7 @@ impl DirectXRenderer {
     }
 
     fn upload_scene_buffers(&mut self, scene: &Scene) -> Result<()> {
+        self.upload_flares(&scene.flares);
         let devices = self.devices.as_ref().context("devices missing")?;
 
         if !scene.shadows.is_empty() {
@@ -902,6 +906,56 @@ impl DirectXRenderer {
         }
         let devices = self.devices.as_ref().context("devices missing")?;
         self.pipelines.shadow_pipeline.draw_range(
+            &devices.device_context,
+            self.globals
+                .batch_params_buffer
+                .as_ref()
+                .context("batch params buffer missing")?,
+            start as u32,
+            len as u32,
+        )
+    }
+
+    /// Quill: the frame's flares into their buffer, building the pipeline
+    /// on the first frame that has one. A pipeline that fails to build is
+    /// logged once and never tried again; its flares are not drawn and the
+    /// still picture under them shows.
+    fn upload_flares(&mut self, flares: &[FlareQuad]) {
+        if flares.is_empty() {
+            return;
+        }
+        let Some(devices) = self.devices.as_ref() else {
+            return;
+        };
+        if matches!(self.pipelines.flares, FlarePipeline::Unbuilt) {
+            self.pipelines.flares = match create_blend_state(&devices.device).and_then(|blend| {
+                PipelineState::new(&devices.device, "flare_pipeline", ShaderModule::Flare, 4, blend)
+            }) {
+                Ok(pipeline) => FlarePipeline::Ready(pipeline),
+                Err(error) => {
+                    log::error!("the flare can't be drawn: {error:#}");
+                    FlarePipeline::Failed
+                }
+            };
+        }
+        if let FlarePipeline::Ready(pipeline) = &mut self.pipelines.flares
+            && let Err(error) =
+                pipeline.update_buffer(&devices.device, &devices.device_context, flares)
+        {
+            log::error!("the flare can't be drawn: {error:#}");
+            self.pipelines.flares = FlarePipeline::Failed;
+        }
+    }
+
+    fn draw_flares(&mut self, start: usize, len: usize) -> Result<()> {
+        let FlarePipeline::Ready(pipeline) = &self.pipelines.flares else {
+            return Ok(());
+        };
+        if len == 0 {
+            return Ok(());
+        }
+        let devices = self.devices.as_ref().context("devices missing")?;
+        pipeline.draw_range(
             &devices.device_context,
             self.globals
                 .batch_params_buffer
@@ -1254,6 +1308,7 @@ impl DirectXRenderPipelines {
             yuv_surfaces,
             lenses: LensState::default(),
             snapshots: snapshots::Snapshots::new(device),
+            flares: FlarePipeline::Unbuilt,
         })
     }
 }
@@ -1423,6 +1478,14 @@ impl<T> StructuredBuffer<T> {
         }
         Ok(())
     }
+}
+
+/// Quill: the flare's pipeline: not built until a frame has a flare, then
+/// ready, or failed for the renderer's life (the still flare shows).
+enum FlarePipeline {
+    Unbuilt,
+    Ready(PipelineState<FlareQuad>),
+    Failed,
 }
 
 struct PipelineState<T> {
@@ -2081,6 +2144,8 @@ pub(crate) mod shader_resources {
         // Quill: backdrop glass (shaders_lens.hlsl).
         Lens,
         LensDownsample,
+        // Quill: the Fruit design flare (shaders_flare.hlsl).
+        Flare,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -2170,6 +2235,10 @@ pub(crate) mod shader_resources {
                     ShaderTarget::Vertex => LENS_DOWNSAMPLE_VERTEX_BYTES,
                     ShaderTarget::Fragment => LENS_DOWNSAMPLE_FRAGMENT_BYTES,
                 },
+                ShaderModule::Flare => match target {
+                    ShaderTarget::Vertex => FLARE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => FLARE_FRAGMENT_BYTES,
+                },
             };
             Self { inner: bytes }
         }
@@ -2255,6 +2324,7 @@ pub(crate) mod shader_resources {
                 ShaderModule::YuvSurface => "yuv_surface",
                 ShaderModule::Lens => "lens",
                 ShaderModule::LensDownsample => "lens_downsample",
+                ShaderModule::Flare => "flare",
             }
         }
 
@@ -2263,6 +2333,7 @@ pub(crate) mod shader_resources {
         pub fn file(self) -> &'static str {
             match self {
                 ShaderModule::Lens | ShaderModule::LensDownsample => "src/shaders_lens.hlsl",
+                ShaderModule::Flare => "src/shaders_flare.hlsl",
                 ShaderModule::Quad
                 | ShaderModule::OpaqueQuad
                 | ShaderModule::Shadow
@@ -2348,5 +2419,14 @@ mod shared_shader_tests {
             let (vertex, _) = shared_shaders(&device, module).expect("glass shaders");
             assert_eq!(owner(&vertex), device);
         }
+    }
+
+    /// Quill: the Fruit design flare compiles from its own file
+    /// (shaders_flare.hlsl).
+    #[::core::prelude::v1::test]
+    fn the_flare_shaders_build() {
+        let device = warp_device();
+        let (vertex, _) = shared_shaders(&device, ShaderModule::Flare).expect("flare shaders");
+        assert_eq!(owner(&vertex), device);
     }
 }

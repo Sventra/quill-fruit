@@ -280,6 +280,9 @@ fn drawn(scene: &Scene) -> Vec<u32> {
             | PrimitiveBatch::NativeViews(_)
             | PrimitiveBatch::Lenses(_)
             | PrimitiveBatch::Snapshots(_) => {}
+            PrimitiveBatch::Flares(range) => {
+                tags.extend(scene.flares[range].iter().map(|flare| flare.pad));
+            }
         }
     }
     tags
@@ -306,6 +309,7 @@ fn tag_of(primitive: &Primitive) -> u32 {
         | Primitive::NativeView(_)
         | Primitive::Lens(_)
         | Primitive::Snapshot(_) => 0,
+        Primitive::Flare(flare) => flare.pad,
     }
 }
 

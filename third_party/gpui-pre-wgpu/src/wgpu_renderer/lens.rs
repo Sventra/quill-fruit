@@ -491,14 +491,14 @@ impl LensState {
 }
 
 /// A frame's allocation in the shared storage buffer.
-struct StorageSlice {
+pub(super) struct StorageSlice {
     buffer: wgpu::Buffer,
     offset: u64,
     size: u64,
 }
 
 impl StorageSlice {
-    fn binding(&self, binding: u32) -> wgpu::BindGroupEntry<'_> {
+    pub(super) fn binding(&self, binding: u32) -> wgpu::BindGroupEntry<'_> {
         wgpu::BindGroupEntry {
             binding,
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
@@ -637,7 +637,7 @@ impl WgpuRendererCore {
 
     /// Writes `instances` to the frame's storage buffer; `None` on the
     /// texture transport, which the glass does not use.
-    fn write_lens_storage<T>(
+    pub(super) fn write_lens_storage<T>(
         &mut self,
         instance_offset: &mut u64,
         instances: &[T],

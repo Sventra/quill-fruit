@@ -5611,6 +5611,31 @@ impl Window {
         self.next_frame.scene.insert_primitive(lens);
     }
 
+    /// QUILL (Fruit design): a procedural flare over `bounds`, drawn by the
+    /// renderer's flare shader (`FlareQuad`). Nothing is read from under
+    /// it, so it costs one quad's worth of setup and its fragment shader.
+    pub fn paint_flare(&mut self, bounds: Bounds<Pixels>, style: &crate::FlareStyle) {
+        self.invalidator.debug_assert_paint();
+        if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
+            return;
+        }
+        let scale_factor = self.scale_factor();
+        let channels = |c: crate::Rgba| [c.r, c.g, c.b, 1.0];
+        self.next_frame.scene.insert_primitive(crate::FlareQuad {
+            order: 0,
+            pad: 0,
+            bounds: self.snap_bounds(bounds),
+            content_mask: self.snapped_content_mask(),
+            colors: style.colors.map(channels),
+            time: style.time,
+            flare: style.flare.clamp(0., 2.),
+            grain: style.grain.clamp(0., 2.),
+            glow_from_bottom: u32::from(style.glow_from_bottom),
+            scale_factor,
+            pad2: 0,
+        });
+    }
+
     /// QUILL (glass effects): the lenses the last drawn frame holds and how
     /// many bands they take (glass over glass is a second band). A lens
     /// drawn as its fallback quad does not count. For tests and budgets.

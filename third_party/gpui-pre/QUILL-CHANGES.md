@@ -879,3 +879,13 @@ read as a jump.
 
 The crate's own tests do not build in Quill's tree; `src/ui/wheel_glide_tests.rs`
 holds them.
+
+## The flare primitive (2026-12, docs/decisions/fruit-design.md)
+
+`src/scene/flare.rs` adds `FlareQuad`, a procedural fill Quill's Fruit design
+draws its moving background with, and `FlareStyle`; `Window::paint_flare`
+inserts one. The scene keeps them in `Scene::flares` and batches them as
+`PrimitiveBatch::Flares`, like underlines. A lens over a flare can't reuse
+its backdrop (`backdrop_frame.rs`: the flare moves with its clock), and a
+snapshot maps a flare like any quad. Each renderer draws it with its own
+shader, a port of `quill::fruit::flare`.

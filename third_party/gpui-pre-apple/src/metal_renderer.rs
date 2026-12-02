@@ -160,6 +160,8 @@ pub struct MetalRenderer {
     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// QUILL: the Fruit design flare.
+    flares_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -397,6 +399,15 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
             true,
         )?;
+        let flares_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "flares",
+            "flare_vertex",
+            "flare_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+            true,
+        )?;
         let monochrome_sprites_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -483,6 +494,7 @@ impl MetalRenderer {
             quads_pipeline_state,
             opaque_quads_pipeline_state,
             underlines_pipeline_state,
+            flares_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
             surfaces_pipeline_state,
@@ -1126,6 +1138,9 @@ impl MetalRenderer {
                 PrimitiveBatch::Snapshots(range) => {
                     self.draw_snapshots(scene, range, instance_bindings, &command_encoder)
                 }
+                PrimitiveBatch::Flares(range) => {
+                    self.draw_flares(range, instance_bindings, &command_encoder)
+                }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
         }
@@ -1391,6 +1406,42 @@ impl MetalRenderer {
                 4,
                 underlines.len(),
                 underlines.start,
+            );
+        }
+    }
+
+    /// QUILL: the Fruit design flare, drawn like an underline: one quad
+    /// per instance, its fragment shader working the flare out per pixel.
+    fn draw_flares(
+        &self,
+        flares: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        if flares.is_empty() {
+            return;
+        }
+
+        command_encoder.setRenderPipelineState(&self.flares_pipeline_state);
+        // SAFETY: The scene's flare range matches the uploaded shader layout and slot.
+        // Metal retains the buffers, and writer.finish publishes their writes.
+        unsafe {
+            command_encoder.setVertexBuffer_offset_atIndex(
+                Some(&instance_bindings.flares.buffer),
+                instance_bindings.flares.offset,
+                FlareInputIndex::Flares as usize,
+            );
+            command_encoder.setFragmentBuffer_offset_atIndex(
+                Some(&instance_bindings.flares.buffer),
+                instance_bindings.flares.offset,
+                FlareInputIndex::Flares as usize,
+            );
+            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                flares.len(),
+                flares.start,
             );
         }
     }
@@ -1704,6 +1755,7 @@ impl MetalRenderer {
                 incoming.opaque_quads,
             ),
             underlines: mem::replace(&mut self.underlines_pipeline_state, incoming.underlines),
+            flares: mem::replace(&mut self.flares_pipeline_state, incoming.flares),
             monochrome_sprites: mem::replace(
                 &mut self.monochrome_sprites_pipeline_state,
                 incoming.monochrome_sprites,
@@ -1742,6 +1794,7 @@ struct DrawablePipelines {
     quads: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     opaque_quads: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    flares: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -1770,6 +1823,7 @@ impl DrawablePipelines {
             quads: blended("quads", "quad_vertex", "quad_fragment")?,
             opaque_quads: replacing("opaque_quads", "opaque_quad_vertex", "opaque_quad_fragment")?,
             underlines: blended("underlines", "underline_vertex", "underline_fragment")?,
+            flares: blended("flares", "flare_vertex", "flare_fragment")?,
             monochrome_sprites: blended(
                 "monochrome_sprites",
                 "monochrome_sprite_vertex",
@@ -2039,6 +2093,8 @@ struct InstanceBindings {
     lens_atlas: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
     /// QUILL: each snapshot quad as a polychrome sprite.
     snapshot_sprites: InstanceBinding,
+    /// QUILL: the Fruit design flares.
+    flares: InstanceBinding,
 }
 
 fn write_instances(
@@ -2076,6 +2132,7 @@ fn write_instances(
         }))?,
         lens_fallbacks: writer.write_iter(scene.lenses.iter().map(BackdropLens::fallback_quad))?,
         snapshot_sprites: writer.write_iter(scene.snapshots.iter().map(SnapshotQuad::sprite))?,
+        flares: writer.write(&scene.flares)?,
     })
 }
 
@@ -2238,6 +2295,12 @@ enum QuadInputIndex {
 #[repr(C)]
 enum UnderlineInputIndex {
     Underlines = 2,
+}
+
+/// QUILL: the flare's instances (`FlareQuad`).
+#[repr(C)]
+enum FlareInputIndex {
+    Flares = 2,
 }
 
 #[repr(C)]

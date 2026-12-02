@@ -355,3 +355,46 @@ fn a_sharp_loupe_asks_for_its_density_and_a_copied_one_for_none() {
     };
     assert_eq!((lens(&sharp), lens(&style())), (3, 0));
 }
+
+/// QUILL (Fruit design): a flare over the whole area at `time`.
+fn flare(time: f32) -> gpui_kit::FlareQuad {
+    gpui_kit::FlareQuad {
+        order: 0,
+        pad: 0,
+        bounds: rect(0.0, 0.0, 400.0, 100.0),
+        content_mask: everywhere(),
+        colors: [[0.9, 0.9, 1.0, 1.0]; 5],
+        time,
+        flare: 1.0,
+        grain: 1.0,
+        glow_from_bottom: 0,
+        scale_factor: 1.0,
+        pad2: 0,
+    }
+}
+
+#[test]
+fn a_flare_batches_on_its_own_between_what_is_under_and_over_it() {
+    let mut scene = Scene::default();
+    scene.insert_primitive(quad(0.0, 0.0, 400.0, 100.0));
+    scene.insert_primitive(flare(3.0));
+    scene.insert_primitive(quad(20.0, 20.0, 30.0, 10.0));
+    scene.finish();
+    assert_eq!(batches(&scene), ["quads (1)", "flares (1)", "quads (1)"]);
+}
+
+#[test]
+fn a_lens_over_a_flare_copies_every_frame() {
+    let flare_page = || {
+        let mut scene = Scene::default();
+        scene.insert_primitive(flare(3.0));
+        scene.insert_primitive(lens(10.0, 10.0, 80.0, 40.0));
+        scene.finish();
+        scene
+    };
+    let mut reuse = LensReuse::default();
+    assert_eq!(plan(&mut reuse, &flare_page()), [LensWork::Copy]);
+    // Even the same flare: it moves with its clock, so what is under the
+    // glass can't be told from the scene.
+    assert_eq!(plan(&mut reuse, &flare_page()), [LensWork::Copy]);
+}

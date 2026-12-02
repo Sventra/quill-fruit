@@ -29,10 +29,13 @@ mod shader_compilation {
         // QUILL: the glass compiles from its own file (which includes
         // shaders.hlsl), so it can't break the other shaders.
         let lens_shader_path = source_dir.join("shaders_lens.hlsl");
+        // QUILL: so does the Fruit design flare.
+        let flare_shader_path = source_dir.join("shaders_flare.hlsl");
         let out_dir = std::env::var("OUT_DIR").unwrap();
 
         println!("cargo:rerun-if-changed={}", shader_path.display());
         println!("cargo:rerun-if-changed={}", lens_shader_path.display());
+        println!("cargo:rerun-if-changed={}", flare_shader_path.display());
 
         // Check if fxc.exe is available
         let fxc_path = find_fxc_compiler();
@@ -75,6 +78,13 @@ mod shader_compilation {
                 &rust_binding_path,
             );
         }
+        compile_shader_for_module(
+            "flare",
+            &out_dir,
+            &fxc_path,
+            flare_shader_path.to_str().unwrap(),
+            &rust_binding_path,
+        );
     }
 
     /// Locate `binary` in the newest installed Windows SDK.

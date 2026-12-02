@@ -90,6 +90,9 @@ mod apple_build {
             "LensDownsampleSlot".into(),
             // QUILL (glass stage 5): inked labels.
             "LensInkInstance".into(),
+            // QUILL: the Fruit design flare.
+            "FlareQuad".into(),
+            "FlareInputIndex".into(),
         ]);
         config.no_includes = true;
         config.enumeration.prefix_with_name = true;

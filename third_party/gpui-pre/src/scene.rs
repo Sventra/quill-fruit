@@ -18,6 +18,7 @@ use crate::{
 };
 mod backdrop_frame;
 mod backdrop_lens;
+mod flare;
 mod backdrop_sharp;
 mod rounded_mask;
 mod snapshot;
@@ -25,6 +26,7 @@ mod snapshot_pool;
 pub use backdrop_frame::*;
 pub(crate) use backdrop_frame::{UnderItem, primitives_under_ranked};
 pub use backdrop_lens::*;
+pub use flare::{FlareQuad, FlareStyle};
 pub use backdrop_sharp::SharpBackdrop;
 pub use rounded_mask::{MaskUnit, Nesting, RoundedMask};
 pub use snapshot::{SnapshotQuad, SnapshotScene, SnapshotSlot};
@@ -102,6 +104,8 @@ pub struct Scene {
     pub sharp_backdrops: Vec<SharpBackdrop>,
     /// QUILL: snapshot textures drawn in the frame.
     pub snapshots: Vec<SnapshotQuad>,
+    /// QUILL: procedural flare fills (`FlareQuad`).
+    pub flares: Vec<FlareQuad>,
     /// QUILL: what to draw into snapshot textures before the frame.
     pub snapshot_scenes: Vec<SnapshotScene>,
     /// QUILL: snapshots whose handles dropped: their textures go back to the
@@ -141,6 +145,7 @@ impl Scene {
         self.shadows.clear();
         self.quads.clear();
         self.underlines.clear();
+        self.flares.clear();
         self.monochrome_sprites.clear();
         self.subpixel_sprites.clear();
         self.polychrome_sprites.clear();
@@ -444,6 +449,7 @@ impl Scene {
                 self.lenses.push(BackdropLens { order, id, ..*lens });
             }
             Primitive::Snapshot(quad) => self.snapshots.push(SnapshotQuad { order, ..quad }),
+            Primitive::Flare(flare) => self.flares.push(FlareQuad { order, ..flare }),
         }
     }
 
@@ -628,6 +634,7 @@ impl Scene {
         sort_in_place(&mut self.quads, keys, |quad| (quad.order, 0));
         self.paths.sort_by_key(|path| path.order);
         sort_in_place(&mut self.underlines, keys, |underline| (underline.order, 0));
+        sort_in_place(&mut self.flares, keys, |flare| (flare.order, 0));
         sort_in_place(&mut self.monochrome_sprites, keys, |sprite| {
             (sprite.order, sprite.tile.texture_id.index)
         });
@@ -825,6 +832,8 @@ impl Scene {
             lenses_iter: self.lenses.iter().peekable(),
             snapshots_start: 0,
             snapshots_iter: self.snapshots.iter().peekable(),
+            flares_start: 0,
+            flares_iter: self.flares.iter().peekable(),
         }
     }
 }
@@ -903,6 +912,8 @@ pub(crate) enum PrimitiveKind {
     Lens,
     /// QUILL: a snapshot's texture.
     Snapshot,
+    /// QUILL: a procedural flare fill.
+    Flare,
 }
 
 impl PrimitiveKind {
@@ -981,6 +992,8 @@ pub enum Primitive {
     Lens(Box<BackdropLens>),
     /// QUILL: a snapshot's texture.
     Snapshot(SnapshotQuad),
+    /// QUILL: a procedural flare fill.
+    Flare(FlareQuad),
 }
 
 #[expect(missing_docs)]
@@ -998,6 +1011,7 @@ impl Primitive {
             Primitive::NativeView(_) => PrimitiveKind::NativeView,
             Primitive::Lens(_) => PrimitiveKind::Lens,
             Primitive::Snapshot(_) => PrimitiveKind::Snapshot,
+            Primitive::Flare(_) => PrimitiveKind::Flare,
         }
     }
 
@@ -1014,6 +1028,7 @@ impl Primitive {
             Primitive::NativeView(native_view) => &native_view.bounds,
             Primitive::Lens(lens) => &lens.bounds,
             Primitive::Snapshot(quad) => &quad.bounds,
+            Primitive::Flare(flare) => &flare.bounds,
         }
     }
 
@@ -1058,6 +1073,7 @@ impl Primitive {
             Primitive::NativeView(native_view) => &mut native_view.content_mask,
             Primitive::Lens(lens) => &mut lens.content_mask,
             Primitive::Snapshot(quad) => &mut quad.content_mask,
+            Primitive::Flare(flare) => &mut flare.content_mask,
         };
         *mask = mask.culled_for(&area);
     }
@@ -1075,6 +1091,7 @@ impl Primitive {
             Primitive::NativeView(native_view) => &native_view.content_mask,
             Primitive::Lens(lens) => &lens.content_mask,
             Primitive::Snapshot(quad) => &quad.content_mask,
+            Primitive::Flare(flare) => &flare.content_mask,
         }
     }
 
@@ -1093,6 +1110,7 @@ impl Primitive {
             Primitive::NativeView(native_view) => native_view.order,
             Primitive::Lens(lens) => lens.order,
             Primitive::Snapshot(quad) => quad.order,
+            Primitive::Flare(flare) => flare.order,
         }
     }
 
@@ -1109,6 +1127,7 @@ impl Primitive {
             Primitive::NativeView(native_view) => native_view.order = order,
             Primitive::Lens(lens) => lens.order = order,
             Primitive::Snapshot(quad) => quad.order = order,
+            Primitive::Flare(flare) => flare.order = order,
         }
     }
 }
@@ -1143,6 +1162,8 @@ struct BatchIterator<'a> {
     lenses_iter: Peekable<slice::Iter<'a, BackdropLens>>,
     snapshots_start: usize,
     snapshots_iter: Peekable<slice::Iter<'a, SnapshotQuad>>,
+    flares_start: usize,
+    flares_iter: Peekable<slice::Iter<'a, FlareQuad>>,
 }
 
 impl<'a> Iterator for BatchIterator<'a> {
@@ -1192,6 +1213,10 @@ impl<'a> Iterator for BatchIterator<'a> {
             (
                 self.snapshots_iter.peek().map(|quad| quad.order),
                 PrimitiveKind::Snapshot,
+            ),
+            (
+                self.flares_iter.peek().map(|flare| flare.order),
+                PrimitiveKind::Flare,
             ),
         ];
         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
@@ -1246,6 +1271,20 @@ impl<'a> Iterator for BatchIterator<'a> {
                 }
                 self.paths_start = paths_end;
                 Some(PrimitiveBatch::Paths(paths_start..paths_end))
+            }
+            PrimitiveKind::Flare => {
+                let flares_start = self.flares_start;
+                let mut flares_end = flares_start + 1;
+                self.flares_iter.next();
+                while self
+                    .flares_iter
+                    .next_if(|flare| (flare.order, batch_kind) < max_order_and_kind)
+                    .is_some()
+                {
+                    flares_end += 1;
+                }
+                self.flares_start = flares_end;
+                Some(PrimitiveBatch::Flares(flares_start..flares_end))
             }
             PrimitiveKind::Underline => {
                 let underlines_start = self.underlines_start;
@@ -1425,6 +1464,8 @@ pub enum PrimitiveBatch {
     /// QUILL: snapshot textures, each drawn with its own texture as a
     /// polychrome sprite (`SnapshotQuad::sprite`).
     Snapshots(Range<usize>),
+    /// QUILL: procedural flare fills (`FlareQuad`).
+    Flares(Range<usize>),
 }
 
 impl PrimitiveBatch {
@@ -1460,6 +1501,7 @@ impl PrimitiveBatch {
             Self::NativeViews(range) => format!("native views ({})", range.len()),
             Self::Lenses(range) => format!("lenses ({})", range.len()),
             Self::Snapshots(range) => format!("snapshots ({})", range.len()),
+            Self::Flares(range) => format!("flares ({})", range.len()),
         }
     }
 }

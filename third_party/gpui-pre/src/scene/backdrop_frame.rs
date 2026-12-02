@@ -383,6 +383,13 @@ fn collect_under(
     }) {
         return None;
     }
+    // QUILL: nor a flare, which moves with its clock.
+    if scene.flares.iter().any(|flare| {
+        drawn_before(flare.order)
+            && covers(flare.bounds.intersect(&flare.content_mask.bounds), &region)
+    }) {
+        return None;
+    }
     // QUILL: nor a snapshot's texture.
     if scene.snapshots.iter().any(|quad| {
         drawn_before(quad.order)

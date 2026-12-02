@@ -242,3 +242,35 @@ fn auto_ink_is_dark_only_over_clear_glass_on_a_light_palette() {
     assert!(ink_is_dark(&spec(), FruitGlass::Tinted, TextOnGlass::Dark));
     assert!(!ink_is_dark(&light, FruitGlass::Clear, TextOnGlass::Light));
 }
+
+/// The GPU's flare against this formula: `QUILL_FLARE_CAPTURE` names a
+/// `ready-fruit` capture made with `QUILL_FRUIT_CLOCK=3`, Solar, Calm and
+/// no glow scrim reaching the checked region (the right margin, where only
+/// the flare shows). Run by hand with `--ignored`.
+#[test]
+#[ignore]
+fn the_gpu_flare_matches_the_formula() {
+    let Ok(path) = std::env::var("QUILL_FLARE_CAPTURE") else {
+        return;
+    };
+    let capture = image::open(&path).expect("capture").to_rgba8();
+    let (w, h) = capture.dimensions();
+    let cpu = raster(&spec(), w, h, STILL_T);
+    let (mut sum, mut count, mut worst) = (0u64, 0u64, 0u8);
+    for y in (h / 4)..(h * 85 / 100) {
+        for x in (w * 93 / 100)..(w * 99 / 100) {
+            let gpu = capture.get_pixel(x, y).0;
+            let at = ((y * w + x) * 4) as usize;
+            let [b, g, r] = [cpu.bgra[at], cpu.bgra[at + 1], cpu.bgra[at + 2]];
+            for (a, c) in [(gpu[0], r), (gpu[1], g), (gpu[2], b)] {
+                let d = a.abs_diff(c);
+                sum += u64::from(d);
+                count += 1;
+                worst = worst.max(d);
+            }
+        }
+    }
+    let mean = sum as f64 / count as f64;
+    println!("mean {mean:.2}/255, worst {worst}/255 over {count} channels");
+    assert!(mean < 6.0, "mean {mean:.2}");
+}

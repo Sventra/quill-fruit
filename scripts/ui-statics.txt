@@ -97,4 +97,4 @@ src/ui/vanish/painted.rs PAINTED | keyed by chat and message; a chat shows in on
 src/ui/chat_theme.rs BUBBLE_ALPHA | Fruit's bubble opacity, an app-wide appearance pref
 src/ui/fruit/mod.rs CARD_INK,BUBBLE_RADIUS | Fruit's text on glass and bubble radius, app-wide appearance prefs
 src/ui/fruit/mod.rs INTEGRATED_GPU | the machine's GPU kind, one per process
-src/ui/fruit/motion.rs FRAME,START | the moving flare's clock and its latest frame, the same flare behind every window
+src/ui/fruit/motion.rs START | the moving flare's clock, the same flare behind every window
