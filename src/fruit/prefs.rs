@@ -158,6 +158,15 @@ impl FruitPrefs {
         }
     }
 
+    /// Custom, starting from the colours shown now.
+    pub fn as_custom(self) -> Self {
+        Self {
+            palette: FruitPalette::Custom,
+            custom: self.colors(),
+            ..self
+        }
+    }
+
     /// A palette chosen; the custom colours are kept for when Custom is
     /// chosen again.
     pub fn with_palette(self, palette: FruitPalette) -> Self {

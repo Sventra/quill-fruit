@@ -613,6 +613,8 @@ impl QuillApp {
         // kit Phase 6 style: one kit RadioGroup (was: hand-rolled chips).
         let control = RadioGroup::horizontal("appearance-night")
             .selected_index(MODES.iter().position(|m| *m == current))
+            // Fruit design is dark only: the schedule waits while it is on.
+            .disabled(self.fruit_look().is_on())
             .children(
                 LABELS
                     .iter()
@@ -633,6 +635,7 @@ impl QuillApp {
             ),
             cx,
         ));
+        body = body.children(self.fruit_manages_note("fruit-manages-night", cx));
         if current == AutoNight::Scheduled {
             body = body.child(
                 div()
@@ -673,6 +676,8 @@ mod appearance_keybindings_section;
 mod density;
 mod layout_row;
 pub(in crate::ui) use layout_row::ONBOARDING_PREVIEW;
+#[cfg(test)]
+pub(in crate::ui) use layout_row::tile_selector;
 #[cfg(test)]
 mod test_prefs;
 #[cfg(test)]

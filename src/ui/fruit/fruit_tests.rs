@@ -24,7 +24,7 @@ fn new_app(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTest
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
     let demo = ScreenshotDemo::named("ready-chats");
-    let handle = cx.open_window(size(px(width), px(1900.)), move |window, cx| {
+    let handle = cx.open_window(size(px(width), px(2600.)), move |window, cx| {
         let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
         *slot_in.borrow_mut() = Some(view.clone());
         let shell = cx.new(|_| QuillShell::new(view));
@@ -186,4 +186,79 @@ fn a_narrow_window_keeps_the_flare(cx: &mut TestAppContext) {
     set_fruit(&app, vcx, true);
     assert_eq!(chrome(&app, vcx), Chrome::CLASSIC);
     assert!(flare_behind(&app, vcx, None));
+}
+
+fn click(vcx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = vcx.debug_bounds(selector).expect(selector);
+    vcx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+    frames(vcx);
+}
+
+fn open_appearance(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    app.update(vcx, |app, cx| {
+        app.open_settings(Some(quill::settings_catalog::Page::Appearance), cx)
+    });
+    frames(vcx);
+}
+
+#[gpui_kit::test]
+fn the_switch_writes_the_pref(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-switch");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    open_appearance(&app, vcx);
+    assert!(vcx.debug_bounds("fruit-palette-solar").is_none());
+    click(vcx, "appearance-fruit-design");
+    assert!(QuillApp::load_appearance().fruit.enabled);
+    assert!(vcx.debug_bounds("fruit-palette-solar").is_some());
+    click(vcx, "appearance-fruit-design");
+    assert!(!QuillApp::load_appearance().fruit.enabled);
+    assert!(vcx.debug_bounds("fruit-palette-solar").is_none());
+}
+
+#[gpui_kit::test]
+fn a_preset_sets_the_palette(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-preset");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    click(vcx, "fruit-palette-ember");
+    assert_eq!(
+        QuillApp::load_appearance().fruit.palette,
+        quill::fruit::FruitPalette::Ember
+    );
+}
+
+#[gpui_kit::test]
+fn a_colour_edit_makes_it_custom(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-colour");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    click(vcx, "fruit-colors-edit");
+    assert!(vcx.debug_bounds("fruit-color-2").is_some());
+    app.update(vcx, |app, cx| app.set_fruit_color(2, 0x123456, cx));
+    frames(vcx);
+    let fruit = QuillApp::load_appearance().fruit;
+    assert_eq!(fruit.palette, quill::fruit::FruitPalette::Custom);
+    assert_eq!(fruit.colors().get(2).copied(), Some(0x123456));
+}
+
+#[gpui_kit::test]
+fn layout_and_glass_say_fruit_manages_them(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-manages");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    light_classic(&app, vcx);
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    for note in ["fruit-manages-layout", "fruit-manages-glass", "fruit-manages-night"] {
+        assert!(vcx.debug_bounds(note).is_some(), "{note}");
+    }
+    click(vcx, crate::ui::appearance::tile_selector(LayoutStyle::Floating));
+    assert_eq!(QuillApp::load_appearance().layout, LayoutStyle::Classic);
+    click(vcx, "appearance-glass-switch");
+    assert_eq!(QuillApp::load_appearance().material, Material::Solid);
 }

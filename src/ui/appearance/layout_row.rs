@@ -109,6 +109,8 @@ impl QuillApp {
         RadioGroup::horizontal("appearance-layout")
             // A centred parent would shrink the group to one tile's width.
             .w_full()
+            // Fruit design draws Floating's cards while it is on.
+            .disabled(self.fruit_look().is_on())
             .selected_index(selected)
             .children(radios)
             .on_click(cx.listener(|this, &ix, _, cx| {
@@ -203,6 +205,7 @@ impl QuillApp {
                     .child(tr(keys::Q_PREFS_LAYOUT)),
             )
             .child(picker)
+            .children(self.fruit_manages_note("fruit-manages-layout", cx))
             .children(self.layout_wallpaper_offer(false, cx));
         self.setting_spot(&["appearance.layout"], section, cx)
     }

@@ -4,6 +4,9 @@
 //! them draws what it drew before (docs/decisions/fruit-design.md).
 #![deny(clippy::indexing_slicing)]
 
+pub(in crate::ui) mod controls;
+mod settings_section;
+
 use super::app::QuillApp;
 use quill::fruit::{FruitLook, FruitOverride};
 
