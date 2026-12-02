@@ -87,8 +87,9 @@ impl QuillApp {
             at
         });
         // The clock steps once a tick, so every window draws the same moment.
-        let tick = (start.elapsed().as_secs_f32() * speed * fps as f32).floor();
-        let time = demo_clock().unwrap_or(STILL_T + tick / fps as f32);
+        let time = demo_clock().unwrap_or_else(|| {
+            quill::fruit::flare::clock(start.elapsed().as_secs_f64(), speed, fps)
+        });
         let style = flare_style(&spec, time);
         super::frost::note_drawn(Some((spec, time)), frost);
         self.request_animation_tick(fps, cx);

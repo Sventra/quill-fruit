@@ -274,3 +274,18 @@ fn the_gpu_flare_matches_the_formula() {
     println!("mean {mean:.2}/255, worst {worst}/255 over {count} channels");
     assert!(mean < 6.0, "mean {mean:.2}");
 }
+
+#[test]
+fn the_flare_clock_stays_within_one_period_and_steps_by_ticks() {
+    // Days of Lively motion: still inside one period after STILL_T, and two
+    // ticks apart are one tick of time apart.
+    let days = 6.0 * 24.0 * 3600.0;
+    for elapsed in [0.0, 59.9, 3600.5, days] {
+        let t = clock(elapsed, 2.2, 30);
+        assert!((STILL_T..STILL_T + FLARE_PERIOD_S).contains(&t), "{elapsed}: {t}");
+    }
+    let a = clock(days, 2.2, 30);
+    let b = clock(days + 1.0 / (2.2 * 30.0), 2.2, 30);
+    let step = (b - a).rem_euclid(FLARE_PERIOD_S);
+    assert!((step - 1.0 / 30.0).abs() < 1e-3, "{step}");
+}

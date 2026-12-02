@@ -206,6 +206,17 @@ pub fn ink_is_dark(
     }
 }
 
+/// The flare's clock after `elapsed` seconds of motion at `speed`, stepped
+/// to ticks of `fps` and wrapped to one period after [`STILL_T`]. Worked
+/// out in f64, so hours of motion keep it exact; the shaders' grain hashes
+/// the time and turns blocky once it reaches the thousands in f32.
+pub fn clock(elapsed: f64, speed: f32, fps: u32) -> f32 {
+    let fps = f64::from(fps.max(1));
+    let tick = (elapsed * f64::from(speed) * fps).floor();
+    let t = (tick / fps).rem_euclid(f64::from(FLARE_PERIOD_S));
+    STILL_T + t as f32
+}
+
 /// The flare's field at `uv` (`uv.1` is 0 at the edge the glow comes from),
 /// for an area `aspect` times as wide as it is tall, at time `t`.
 pub fn field(spec: &FlareSpec, uv: (f32, f32), aspect: f32, t: f32) -> Field {

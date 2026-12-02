@@ -160,8 +160,9 @@ pub struct MetalRenderer {
     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    /// QUILL: the Fruit design flare.
-    flares_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// QUILL: the Fruit design flare; `None` when its pipeline did not
+    /// build, and then the flare is not drawn (the still flare shows).
+    flares_pipeline_state: Option<Retained<ProtocolObject<dyn MTLRenderPipelineState>>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -407,7 +408,9 @@ impl MetalRenderer {
             "flare_fragment",
             MTLPixelFormat::BGRA8Unorm,
             true,
-        )?;
+        )
+        .inspect_err(|error| log::error!("the flare can't be drawn: {error:#}"))
+        .ok();
         let monochrome_sprites_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -1421,8 +1424,11 @@ impl MetalRenderer {
         if flares.is_empty() {
             return;
         }
+        let Some(pipeline) = &self.flares_pipeline_state else {
+            return;
+        };
 
-        command_encoder.setRenderPipelineState(&self.flares_pipeline_state);
+        command_encoder.setRenderPipelineState(pipeline);
         // SAFETY: The scene's flare range matches the uploaded shader layout and slot.
         // Metal retains the buffers, and writer.finish publishes their writes.
         unsafe {
@@ -1794,7 +1800,7 @@ struct DrawablePipelines {
     quads: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     opaque_quads: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    flares: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    flares: Option<Retained<ProtocolObject<dyn MTLRenderPipelineState>>>,
     monochrome_sprites: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -1823,7 +1829,9 @@ impl DrawablePipelines {
             quads: blended("quads", "quad_vertex", "quad_fragment")?,
             opaque_quads: replacing("opaque_quads", "opaque_quad_vertex", "opaque_quad_fragment")?,
             underlines: blended("underlines", "underline_vertex", "underline_fragment")?,
-            flares: blended("flares", "flare_vertex", "flare_fragment")?,
+            flares: blended("flares", "flare_vertex", "flare_fragment")
+                .inspect_err(|error| log::error!("the flare can't be drawn: {error:#}"))
+                .ok(),
             monochrome_sprites: blended(
                 "monochrome_sprites",
                 "monochrome_sprite_vertex",

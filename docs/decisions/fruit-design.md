@@ -132,6 +132,14 @@ menu labels and window buttons would sit on it at about 1.1:1.
   with a flare. One that fails is logged once and draws nothing, so the
   still flare under it shows. wgpu's texture instance transport (WebGL)
   and snapshot passes draw no flare.
+- **Metal.** Its pipeline is optional: one that fails to build is logged
+  and the flare is not drawn. The flare's MSL sits in the shared
+  `shaders.metal`, so a compile error in it would still fail the whole
+  library. That risk is accepted until the shader has been compiled on a
+  Mac.
+- **The clock.** It is worked out in f64 and wrapped to one period
+  (`flare::clock`), so grain, which hashes the time, stays fine-grained
+  over long sessions.
 - **Glass over a moving flare** can't reuse its backdrop
   (`backdrop_frame.rs` counts a flare as unknown, like a surface), so it
   copies every frame the flare moves.
