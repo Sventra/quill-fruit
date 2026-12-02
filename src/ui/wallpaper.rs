@@ -45,6 +45,8 @@ pub(super) enum Wallpaper {
         /// The fill's freeform rotation.
         rotation: u16,
     },
+    /// Fruit design's flare, drawn still (`quill::fruit::flare`).
+    Flare(quill::fruit::flare::FlareSpec),
 }
 
 impl Wallpaper {
@@ -62,6 +64,7 @@ impl Wallpaper {
             } if pattern_on_black(*intensity, *inverted) => 0x000000,
             Wallpaper::Fill(fill, _) | Wallpaper::Pattern { fill, .. } => fill.average(),
             Wallpaper::Image { .. } => 0x202020,
+            Wallpaper::Flare(spec) => quill::fruit::flare::night(spec),
         }
     }
 
@@ -473,6 +476,15 @@ impl QuillApp {
                 self.default_chat_theme()
                     .map(|(theme, fill_dark)| OutgoingFill::from_theme(theme, fill_dark))
             });
+        // Fruit design's flare stands behind every chat, its own wallpaper
+        // included; with Fruit off nothing here changes.
+        if let quill::fruit::FruitLook::On(spec) = self.fruit_look() {
+            return ChatLook {
+                wallpaper: Some(Wallpaper::Flare(spec)),
+                dimming: 0,
+                outgoing,
+            };
+        }
         match own {
             Some((wallpaper, dimming)) => ChatLook {
                 wallpaper: Some(wallpaper.with_stored_rotation()),
@@ -514,6 +526,15 @@ mod tests {
             thumbnail: None,
             kind,
         }
+    }
+
+    #[test]
+    fn a_flare_is_colours_alone() {
+        let spec = quill::fruit::flare::FlareSpec::from(&quill::fruit::FruitPrefs::default());
+        let flare = Wallpaper::Flare(spec);
+        assert_eq!(flare.backdrop(), 0x110d22);
+        assert!(!flare.rotates());
+        assert_eq!(flare.clone().with_stored_rotation(), flare);
     }
 
     #[test]
