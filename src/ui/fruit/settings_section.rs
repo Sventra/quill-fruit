@@ -69,6 +69,7 @@ fn dial_text(dial: FruitDial) -> (Key, &'static str) {
         FruitDial::Strength => (keys::Q_PREFS_FRUIT_STRENGTH, "fruit-flare"),
         FruitDial::Grain => (keys::Q_PREFS_FRUIT_GRAIN, "fruit-grain"),
         FruitDial::Bubbles => (keys::Q_PREFS_FRUIT_BUBBLES, "fruit-bubbles"),
+        FruitDial::Frost => (keys::Q_PREFS_FRUIT_FROST, "fruit-frost"),
     }
 }
 

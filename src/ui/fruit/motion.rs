@@ -71,7 +71,16 @@ impl QuillApp {
 
     /// The moving flare over the still one, and the next tick.
     pub(in crate::ui) fn fruit_motion_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (spec, fps, speed) = self.fruit_motion()?;
+        let frost = self.appearance.fruit.frost();
+        let Some((spec, fps, speed)) = self.fruit_motion() else {
+            // Still: the bubbles frost the still flare's moment.
+            let still = match self.fruit_look() {
+                FruitLook::On(spec) => Some((spec, demo_clock().unwrap_or(STILL_T))),
+                FruitLook::Off => None,
+            };
+            super::frost::note_drawn(still, frost);
+            return None;
+        };
         let start = START.with(|cell| {
             let at = cell.get().unwrap_or_else(Instant::now);
             cell.set(Some(at));
@@ -79,7 +88,9 @@ impl QuillApp {
         });
         // The clock steps once a tick, so every window draws the same moment.
         let tick = (start.elapsed().as_secs_f32() * speed * fps as f32).floor();
-        let style = flare_style(&spec, demo_clock().unwrap_or(STILL_T + tick / fps as f32));
+        let time = demo_clock().unwrap_or(STILL_T + tick / fps as f32);
+        let style = flare_style(&spec, time);
+        super::frost::note_drawn(Some((spec, time)), frost);
         self.request_animation_tick(fps, cx);
         Some(
             div()

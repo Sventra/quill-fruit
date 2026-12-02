@@ -98,3 +98,6 @@ src/ui/chat_theme.rs BUBBLE_ALPHA | Fruit's bubble opacity, an app-wide appearan
 src/ui/fruit/mod.rs CARD_INK,BUBBLE_RADIUS | Fruit's text on glass and bubble radius, app-wide appearance prefs
 src/ui/fruit/mod.rs INTEGRATED_GPU | the machine's GPU kind, one per process
 src/ui/fruit/motion.rs START | the moving flare's clock, the same flare behind every window
+src/ui/fruit/ink.rs ROWS,MAP | Fruit's text-on-glass choice and the flare's brightness map, the same in every window
+src/ui/fruit/ink.rs SEATS | where each chat row last sat, as a fraction of its window; keyed by chat, and a row is drawn in one window's list at a time
+src/ui/fruit/frost.rs DRAWN | the flare the window being drawn painted, set by its backdrop before its bubbles in the same frame

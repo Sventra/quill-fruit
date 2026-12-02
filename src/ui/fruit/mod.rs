@@ -7,6 +7,7 @@
 mod chrome;
 pub(in crate::ui) mod controls;
 mod demo;
+pub(in crate::ui) mod frost;
 pub(in crate::ui) mod ink;
 mod motion;
 mod options;

@@ -585,3 +585,13 @@ fn clear_glass_inks_or_shades_rows_over_light_flare(cx: &mut TestAppContext) {
     frames(vcx);
     assert_eq!(super::ink::settled(), (0, 0));
 }
+
+#[gpui_kit::test]
+fn the_frost_slider_is_in_the_section(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-frost");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    assert!(vcx.debug_bounds("fruit-frost").is_some());
+}

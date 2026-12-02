@@ -20,17 +20,23 @@ pub(in crate::ui) enum FruitDial {
     Strength,
     Grain,
     Bubbles,
+    Frost,
 }
 
 impl FruitDial {
-    pub(super) const ALL: [FruitDial; 3] =
-        [FruitDial::Strength, FruitDial::Grain, FruitDial::Bubbles];
+    pub(super) const ALL: [FruitDial; 4] = [
+        FruitDial::Strength,
+        FruitDial::Grain,
+        FruitDial::Bubbles,
+        FruitDial::Frost,
+    ];
 
     /// The slider's range, percent.
     fn range(self) -> (f32, f32) {
         match self {
             FruitDial::Strength | FruitDial::Grain => (0., 200.),
             FruitDial::Bubbles => (15., 100.),
+            FruitDial::Frost => (0., 100.),
         }
     }
 
@@ -39,6 +45,7 @@ impl FruitDial {
             FruitDial::Strength => prefs.flare_pct.min(200),
             FruitDial::Grain => prefs.grain_pct.min(200),
             FruitDial::Bubbles => prefs.bubble_pct.clamp(15, 100),
+            FruitDial::Frost => prefs.frost_pct.min(100),
         }
     }
 
@@ -56,13 +63,17 @@ impl FruitDial {
                 bubble_pct: pct.clamp(15, 100),
                 ..prefs
             },
+            FruitDial::Frost => FruitPrefs {
+                frost_pct: pct.min(100),
+                ..prefs
+            },
         }
     }
 }
 
 /// The sliders, and the strengths they were built from.
 pub(super) struct FruitSliders {
-    built_from: (u16, u16, u16),
+    built_from: (u16, u16, u16, u16),
     pub(super) dials: Vec<(FruitDial, Entity<SliderState>)>,
 }
 
@@ -73,11 +84,12 @@ pub(in crate::ui) struct FruitControls {
     pub(super) pickers: Option<Vec<Entity<ColorPickerState>>>,
 }
 
-fn strengths(prefs: &FruitPrefs) -> (u16, u16, u16) {
+fn strengths(prefs: &FruitPrefs) -> (u16, u16, u16, u16) {
     (
         FruitDial::Strength.pct(prefs),
         FruitDial::Grain.pct(prefs),
         FruitDial::Bubbles.pct(prefs),
+        FruitDial::Frost.pct(prefs),
     )
 }
 

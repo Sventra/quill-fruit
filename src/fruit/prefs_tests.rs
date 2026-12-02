@@ -82,6 +82,7 @@ fn prefs_round_trip() {
         glass: FruitGlass::Clear,
         text: TextOnGlass::Dark,
         bubble_pct: 40,
+        frost_pct: 25,
         keep_readable: false,
         layout: FruitLayout::Paned,
         match_glass: true,
@@ -191,4 +192,13 @@ fn integrated_gpus_are_told_from_their_names() {
     ] {
         assert!(!is_integrated_gpu(name), "{name}");
     }
+}
+
+#[test]
+fn frost_defaults_to_sixty_and_clamps() {
+    assert_eq!(FruitPrefs::default().frost(), 0.6);
+    let p: FruitPrefs = serde_json::from_str(r#"{"frost_pct":400}"#).expect("loads");
+    assert_eq!(p.frost(), 1.0);
+    let q: FruitPrefs = serde_json::from_str(r#"{"frost_pct":-3}"#).expect("loads");
+    assert_eq!(q.frost(), 0.6);
 }

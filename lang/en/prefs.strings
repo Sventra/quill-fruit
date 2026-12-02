@@ -328,6 +328,7 @@
 "qll_prefs_fruit_bottom" = "Bottom";
 "qll_prefs_fruit_manages" = "Managed by Fruit design";
 "qll_prefs_fruit_bubbles" = "Bubble opacity";
+"qll_prefs_fruit_frost" = "Frost behind bubbles";
 "qll_prefs_fruit_conversation" = "Conversation";
 "qll_prefs_fruit_open" = "Open";
 "qll_prefs_fruit_paned" = "Paned";

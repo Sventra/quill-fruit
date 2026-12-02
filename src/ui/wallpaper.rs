@@ -347,7 +347,11 @@ impl QuillApp {
     /// included; `None` in Classic, where the history draws its own.
     pub(super) fn window_backdrop_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         match self.wallpaper_seat() {
-            WallpaperSeat::History => None,
+            WallpaperSeat::History => {
+                // No flare behind the cards: nothing for bubbles to frost.
+                super::fruit::frost::note_drawn(None, 0.0);
+                None
+            }
             WallpaperSeat::Window => {
                 let motion = self.fruit_motion_layer(cx);
                 Some(

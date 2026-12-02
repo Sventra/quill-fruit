@@ -129,6 +129,9 @@ pub struct FruitPrefs {
     pub text: TextOnGlass,
     /// Message bubbles' opacity, percent (15 to 100).
     pub bubble_pct: u16,
+    /// How much of the flare's grain the bubbles frost away behind them,
+    /// percent (0 to 100).
+    pub frost_pct: u16,
     /// Bubbles darken just enough for white text where the flare is light.
     pub keep_readable: bool,
     pub layout: FruitLayout,
@@ -151,6 +154,7 @@ impl Default for FruitPrefs {
             glass: FruitGlass::Tinted,
             text: TextOnGlass::Auto,
             bubble_pct: 70,
+            frost_pct: 60,
             keep_readable: true,
             layout: FruitLayout::Open,
             match_glass: false,
@@ -194,6 +198,9 @@ impl<'de> Deserialize<'de> for FruitPrefs {
             bubble_pct: field("bubble_pct")
                 .and_then(|v| v.as_u64())
                 .map_or(fallback.bubble_pct, |n| n.clamp(15, 100) as u16),
+            frost_pct: field("frost_pct")
+                .and_then(|v| v.as_u64())
+                .map_or(fallback.frost_pct, |n| n.min(100) as u16),
             keep_readable: field("keep_readable")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(fallback.keep_readable),
@@ -212,6 +219,11 @@ impl FruitPrefs {
         preset(self.palette)
             .unwrap_or(self.custom)
             .map(|rgb| rgb & 0xFF_FFFF)
+    }
+
+    /// The bubbles' frost, 0.0 to 1.0.
+    pub fn frost(&self) -> f32 {
+        f32::from(self.frost_pct.min(100)) / 100.0
     }
 
     /// Bubble opacity, 0.15 to 1.0.
