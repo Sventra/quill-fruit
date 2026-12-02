@@ -498,6 +498,7 @@ fn the_story_viewer_blocks_shortcuts_in_the_main_window_only(cx: &mut TestAppCon
         caption_entities: Vec::new(),
         duration_label: None,
         areas: Vec::new(),
+        music: None,
     };
     app.update_in(&mut vcx, |app, window, cx| {
         app.stories.viewer.show(StoryViewer::open(vec![item], 0));

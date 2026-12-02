@@ -107,6 +107,7 @@ mod stories;
 mod story_insights;
 mod subsection_tabs;
 mod suggested_posts;
+mod summary;
 mod threads;
 mod ticks;
 mod ton_wallet;

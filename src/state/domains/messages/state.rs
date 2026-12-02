@@ -192,6 +192,8 @@ pub struct MessagesState {
     /// Translation state (`translateText` / `translateMessageText`, the
     /// chat translate bar).
     pub translate: TranslateState,
+    /// AI summaries of posts (`summarizeMessage`).
+    pub summaries: SummaryState,
     /// Notification-tone limits (`notification_sound_*_max` options).
     pub tone_limits: crate::message_menu::ToneLimits,
     pub ai_compose: AiComposeState,
@@ -260,6 +262,7 @@ impl MessagesState {
             sponsored: HashMap::new(),
             sponsored_report: SponsoredReportFlow::Idle,
             translate: TranslateState::default(),
+            summaries: SummaryState::default(),
             tone_limits: crate::message_menu::ToneLimits::default(),
             ai_compose: AiComposeState::default(),
         }

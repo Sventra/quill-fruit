@@ -145,6 +145,7 @@ mod tests {
             caption_entities: Vec::new(),
             duration_label: None,
             areas: Vec::new(),
+            music: None,
         }
     }
 

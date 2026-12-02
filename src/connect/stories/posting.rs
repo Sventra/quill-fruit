@@ -303,8 +303,12 @@ impl<S: JsonSender> ConnectDriver<S> {
         from_story: Option<(i64, i32)>,
         is_posted_to_chat_page: bool,
         protect_content: bool,
+        music: Option<&StoryMusicInput>,
     ) -> Result<RequestId, ConnectSendError> {
         if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        if music.is_some_and(|music| !std::path::Path::new(&music.path).is_file()) {
             return Err(ConnectSendError::InvalidRequest);
         }
         if self.session.my_user_id.is_none() {
@@ -334,6 +338,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             from_story,
             is_posted_to_chat_page,
             protect_content,
+            music,
         );
         match self.sender.send_json(&json) {
             Ok(()) => Ok(extra),

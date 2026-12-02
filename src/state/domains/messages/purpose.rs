@@ -257,6 +257,9 @@ pub enum MessagesPurpose {
     /// is `formattedText`; the request's id finds the translation it asked
     /// for (`Translation::Pending`).
     TranslateJob,
+    /// `summarizeMessage`. Response is `formattedText`; the request's id
+    /// finds the summary it asked for (`MessageSummary::Asking`).
+    SummarizeMessage,
     /// Slice msg-richtext-ai-tools: `fixTextWithAi` (schema 1.8.67,
     /// :12172). Response is `fixedText`; the fixed text replaces the
     /// open chat's composer draft.

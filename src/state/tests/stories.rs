@@ -659,6 +659,7 @@ fn update_story_deleted_removes_cache_and_tray() {
             can_toggle_is_posted_to_chat_page: false,
             can_get_statistics: false,
             areas: Vec::new(),
+            music: None,
         },
     );
     apply_json(

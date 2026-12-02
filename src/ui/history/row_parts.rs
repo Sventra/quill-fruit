@@ -43,7 +43,9 @@ pub(in crate::ui) fn row_header(
     let via_strip = via_bot
         .filter(|_| !has_forward)
         .map(|bot| via_bot_line(message.id, bot, on_fill));
-    let header_parts: Vec<AnyElement> = [via_strip, forward_strip, quote]
+    // tdesktop paints `SummaryHeader` under the reply quote.
+    let summary = crate::ui::summary_ui::summary_header(message, on_fill, session, cx);
+    let header_parts: Vec<AnyElement> = [via_strip, forward_strip, quote, summary]
         .into_iter()
         .flatten()
         .collect();
