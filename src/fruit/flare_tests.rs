@@ -1,0 +1,124 @@
+use super::*;
+use crate::fruit::{FruitPrefs, GlowFrom};
+
+fn spec() -> FlareSpec {
+    FlareSpec::from(&FruitPrefs::default())
+}
+
+fn calm() -> FlareSpec {
+    FlareSpec {
+        flare_pct: 0,
+        grain_pct: 0,
+        ..spec()
+    }
+}
+
+fn channels(rgb: u32) -> [f32; 3] {
+    [
+        ((rgb >> 16) & 0xff) as f32 / 255.0,
+        ((rgb >> 8) & 0xff) as f32 / 255.0,
+        (rgb & 0xff) as f32 / 255.0,
+    ]
+}
+
+fn close(a: [f32; 3], b: [f32; 3], tolerance: f32) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() <= tolerance)
+}
+
+/// The BGRA row `y` of a raster.
+fn row(raster: &Raster, y: u32) -> &[u8] {
+    let stride = raster.width as usize * 4;
+    let start = y as usize * stride;
+    raster.bgra.get(start..start + stride).expect("row")
+}
+
+#[test]
+fn the_flare_repeats_every_period() {
+    let spec = spec();
+    for uv in [(0.1, 0.2), (0.5, 0.35), (0.9, 0.7)] {
+        let a = field(&spec, uv, 1.6, 7.0);
+        let b = field(&spec, uv, 1.6, 7.0 + FLARE_PERIOD_S);
+        assert!((a.d - b.d).abs() < 1e-4, "d at {uv:?}: {} vs {}", a.d, b.d);
+        assert!((a.reach - b.reach).abs() < 1e-4, "reach at {uv:?}");
+    }
+}
+
+#[test]
+fn the_glow_edge_is_sky_and_the_far_edge_is_night() {
+    let spec = calm();
+    let sky = shade(&spec, field(&spec, (0.5, 0.0), 1.6, STILL_T), 0.5, 0.5);
+    let night = shade(&spec, field(&spec, (0.5, 1.0), 1.6, STILL_T), 0.5, 0.5);
+    assert!(close(sky, channels(0xefe6ff), 2.0 / 255.0), "sky {sky:?}");
+    assert!(close(night, channels(0x110d22), 2.0 / 255.0), "night {night:?}");
+}
+
+#[test]
+fn glow_from_bottom_mirrors_top() {
+    let top = raster(&calm(), 64, 40, STILL_T);
+    let bottom = raster(
+        &FlareSpec {
+            glow_from: GlowFrom::Bottom,
+            ..calm()
+        },
+        64,
+        40,
+        STILL_T,
+    );
+    for (a, b) in [(0, 39), (39, 0)] {
+        let same = row(&top, a)
+            .iter()
+            .zip(row(&bottom, b))
+            .all(|(x, y)| x.abs_diff(*y) <= 1);
+        assert!(same, "top row {a} against bottom row {b}");
+    }
+}
+
+#[test]
+fn no_grain_means_the_noise_is_ignored() {
+    let still = FlareSpec {
+        grain_pct: 0,
+        ..spec()
+    };
+    for uv in [(0.2, 0.1), (0.5, 0.3), (0.8, 0.6)] {
+        let f = field(&still, uv, 1.6, STILL_T);
+        assert_eq!(shade(&still, f, 0.0, 0.0), shade(&still, f, 1.0, 1.0), "{uv:?}");
+    }
+    let grainy = spec();
+    let f = field(&grainy, (0.5, 0.3), 1.6, STILL_T);
+    assert_ne!(shade(&grainy, f, 0.0, 0.0), shade(&grainy, f, 1.0, 1.0));
+}
+
+#[test]
+fn no_grain_and_no_flare_means_neighbours_match() {
+    // Wide enough that the arc's own gradient moves under 3/255 a pixel.
+    let raster = raster(&calm(), 1024, 160, STILL_T);
+    for y in 0..raster.height {
+        let pixels: Vec<&[u8]> = row(&raster, y).chunks_exact(4).collect();
+        for pair in pixels.windows(2) {
+            let [a, b] = pair else { continue };
+            let near = a.iter().zip(b.iter()).all(|(x, y)| x.abs_diff(*y) <= 3);
+            assert!(near, "row {y}: {a:?} next to {b:?}");
+        }
+    }
+}
+
+#[test]
+fn raster_at_4k_has_the_full_size_and_finite_pixels() {
+    let raster = raster(&spec(), 7680, 4320, STILL_T);
+    assert_eq!((raster.width, raster.height), (7680, 4320));
+    assert_eq!(raster.bgra.len(), 7680 * 4320 * 4);
+    assert!(raster.bgra.chunks_exact(4).all(|px| px.get(3) == Some(&255)));
+}
+
+#[test]
+fn the_raster_is_deterministic() {
+    assert_eq!(
+        raster(&spec(), 300, 200, STILL_T).bgra,
+        raster(&spec(), 300, 200, STILL_T).bgra
+    );
+}
+
+#[test]
+fn night_is_the_last_colour() {
+    assert_eq!(night(&spec()), 0x110d22);
+}
