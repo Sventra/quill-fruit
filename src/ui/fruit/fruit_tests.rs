@@ -336,3 +336,45 @@ fn choosing_a_theme_under_fruit_keeps_the_schedule(cx: &mut TestAppContext) {
     assert_eq!(stored.day_theme, ThemeId::Builtin(BuiltinTheme::Day));
     assert!(is_dark(vcx));
 }
+
+/// The palette tiles as assistive technology sees them: label and whether
+/// the node can take focus.
+fn palette_nodes(vcx: &mut VisualTestContext) -> Vec<(String, bool)> {
+    vcx.update(|window, cx| {
+        window.set_a11y_forced(true);
+        window.render_frame(cx);
+        let tree = window.a11y_tree_snapshot().expect("a tree");
+        tree.nodes
+            .into_iter()
+            .filter(|node| node.role == gpui_kit::Role::Button)
+            .filter_map(|node| {
+                let label = node.label?;
+                let selected = quill::lang::tr(quill::lang::keys::Q_MISC_SELECTED);
+                let name = label.strip_suffix(selected).unwrap_or(&label);
+                let palette = ["Solar", "Aurora", "Ember", "Lagoon", "Mono", "Custom"]
+                    .contains(&name);
+                palette.then(|| (label, format!("{:?}", node.actions).contains("Focus")))
+            })
+            .collect()
+    })
+}
+
+#[gpui_kit::test]
+fn palette_tiles_take_focus_and_say_which_is_chosen(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-tiles-a11y");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    let nodes = palette_nodes(vcx);
+    assert_eq!(nodes.len(), 6, "{nodes:?}");
+    assert!(nodes.iter().all(|(_, focus)| *focus), "{nodes:?}");
+    let selected = quill::lang::tr(quill::lang::keys::Q_MISC_SELECTED);
+    let chosen: Vec<&String> = nodes
+        .iter()
+        .map(|(label, _)| label)
+        .filter(|label| label.ends_with(selected))
+        .collect();
+    assert_eq!(chosen.len(), 1, "{nodes:?}");
+    assert!(chosen.iter().all(|label| label.starts_with("Solar")));
+}

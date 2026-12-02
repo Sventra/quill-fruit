@@ -5,6 +5,7 @@
 
 use super::controls::FruitDial;
 use crate::ui::QuillApp;
+use crate::ui::pressable::PressableDiv as _;
 use crate::ui::wallpaper::{Wallpaper, paint_wallpaper};
 use crate::ui::wallpaper_cache::Slot;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -146,7 +147,17 @@ impl QuillApp {
                     .gap_1()
                     .cursor_pointer()
                     .role(Role::Button)
-                    .aria_label(tr(palette_name(palette)))
+                    .aria_label(format!(
+                        "{}{}",
+                        tr(palette_name(palette)),
+                        if selected {
+                            tr(keys::Q_MISC_SELECTED)
+                        } else {
+                            ""
+                        }
+                    ))
+                    .tab_index(0)
+                    .focus_ring_visible(&theme)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.choose_fruit_palette(palette, cx);
                     }))
