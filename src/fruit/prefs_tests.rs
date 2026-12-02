@@ -113,7 +113,11 @@ fn a_fruit_that_is_not_an_object_reads_as_off() {
     for value in ["5", "\"on\"", "null", "[true]"] {
         let json = format!(r#"{{"layout":"floating","fruit":{value}}}"#);
         let prefs: AppearancePrefs = serde_json::from_str(&json).expect("loads");
-        assert_eq!(prefs.layout, crate::layout_style::LayoutStyle::Floating, "{value}");
+        assert_eq!(
+            prefs.layout,
+            crate::layout_style::LayoutStyle::Floating,
+            "{value}"
+        );
         assert_eq!(prefs.fruit, FruitPrefs::default(), "{value}");
     }
 }

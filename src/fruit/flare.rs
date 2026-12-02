@@ -107,6 +107,50 @@ fn fbm(mut x: f32, mut y: f32) -> f32 {
     value
 }
 
+/// Contrast white text needs over the title strip (WCAG AA for body text).
+const STRIP_CONTRAST: f32 = 4.5;
+
+fn luminance(rgb: [f32; 3]) -> f32 {
+    let linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let [r, g, b] = rgb.map(linear);
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// How much black the window's title strip lays over the flare, 0 to 1,
+/// so its white labels and window buttons read: the least, in steps of
+/// 0.05, that gives white text [`STRIP_CONTRAST`] over the brightest colour
+/// that can sit under the strip (Sky and Blush when the glow comes from the
+/// top, Night when it comes from the bottom), with room for the film grain.
+/// 0 where the strip is already dark enough.
+pub fn strip_scrim_alpha(spec: &FlareSpec) -> f32 {
+    let [sky, blush, .., night] = spec.colors;
+    let under: &[u32] = match spec.glow_from {
+        GlowFrom::Top => &[sky, blush],
+        GlowFrom::Bottom => &[night],
+    };
+    let grain = 0.03 * spec.grain();
+    let brightest = under
+        .iter()
+        .map(|rgb| channels(*rgb).map(|c| (c + grain).min(1.0)))
+        .fold(
+            [0.0f32; 3],
+            |a, b| {
+                if luminance(b) > luminance(a) { b } else { a }
+            },
+        );
+    let white_over = |alpha: f32| 1.05 / (luminance(brightest.map(|c| c * (1.0 - alpha))) + 0.05);
+    (0..=20)
+        .map(|step| step as f32 * 0.05)
+        .find(|alpha| white_over(*alpha) >= STRIP_CONTRAST)
+        .unwrap_or(1.0)
+}
+
 /// The flare's field at `uv` (`uv.1` is 0 at the edge the glow comes from),
 /// for an area `aspect` times as wide as it is tall, at time `t`.
 pub fn field(spec: &FlareSpec, uv: (f32, f32), aspect: f32, t: f32) -> Field {
