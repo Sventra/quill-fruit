@@ -136,3 +136,72 @@ fn the_raster_is_deterministic() {
 fn night_is_the_last_colour() {
     assert_eq!(night(&spec()), 0x110d22);
 }
+
+/// Relative luminance of an sRGB colour (0 to 1 channels).
+fn luminance(c: [f32; 3]) -> f32 {
+    let lin = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+}
+
+/// White text's contrast over `rgb` darkened by black at `alpha`.
+fn white_over(rgb: u32, alpha: f32) -> f32 {
+    let darkened = channels(rgb).map(|c| c * (1.0 - alpha));
+    1.05 / (luminance(darkened) + 0.05)
+}
+
+#[test]
+fn the_strip_scrim_makes_white_labels_readable_over_every_preset() {
+    for (palette, colors) in crate::fruit::PRESETS {
+        for glow_from in [GlowFrom::Top, GlowFrom::Bottom] {
+            let spec = FlareSpec {
+                colors,
+                glow_from,
+                ..spec()
+            };
+            let alpha = strip_scrim_alpha(&spec);
+            let under: &[u32] = match glow_from {
+                GlowFrom::Top => colors.get(..2).expect("sky and blush"),
+                GlowFrom::Bottom => colors.get(4..).expect("night"),
+            };
+            for rgb in under {
+                assert!(
+                    white_over(*rgb, alpha) >= 4.5,
+                    "{palette:?} {glow_from:?} #{rgb:06x} at {alpha}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn no_scrim_where_the_strip_is_already_dark() {
+    // Solar glowing from the bottom: the strip sits on Night.
+    let bottom = FlareSpec {
+        glow_from: GlowFrom::Bottom,
+        ..spec()
+    };
+    assert_eq!(strip_scrim_alpha(&bottom), 0.0);
+    // A dark sky needs nothing either.
+    let dark = FlareSpec {
+        colors: [0x101018, 0x181820, 0x402040, 0x202060, 0x050508],
+        ..spec()
+    };
+    assert_eq!(strip_scrim_alpha(&dark), 0.0);
+}
+
+#[test]
+fn the_scrim_is_no_darker_than_it_needs() {
+    // Without grain there is no margin for it.
+    let alpha = strip_scrim_alpha(&FlareSpec {
+        grain_pct: 0,
+        ..spec()
+    });
+    assert!(alpha > 0.0);
+    assert!(white_over(0xefe6ff, alpha - 0.05) < 4.5);
+}

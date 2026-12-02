@@ -303,7 +303,9 @@ fn a_slider_step_saves_and_keeps_the_slider(cx: &mut TestAppContext) {
     open_appearance(&app, vcx);
     let before = strength_slider(&app, vcx);
     for pct in [105., 110.] {
-        before.update(vcx, |_, cx| cx.emit(SliderEvent::Release(SliderValue::Single(pct))));
+        before.update(vcx, |_, cx| {
+            cx.emit(SliderEvent::Release(SliderValue::Single(pct)))
+        });
         frames(vcx);
         assert_eq!(QuillApp::load_appearance().fruit.flare_pct, pct as u16);
         // The same slider, so keyboard focus stays on it between steps.
@@ -351,8 +353,8 @@ fn palette_nodes(vcx: &mut VisualTestContext) -> Vec<(String, bool)> {
                 let label = node.label?;
                 let selected = quill::lang::tr(quill::lang::keys::Q_MISC_SELECTED);
                 let name = label.strip_suffix(selected).unwrap_or(&label);
-                let palette = ["Solar", "Aurora", "Ember", "Lagoon", "Mono", "Custom"]
-                    .contains(&name);
+                let palette =
+                    ["Solar", "Aurora", "Ember", "Lagoon", "Mono", "Custom"].contains(&name);
                 palette.then(|| (label, format!("{:?}", node.actions).contains("Focus")))
             })
             .collect()
@@ -377,4 +379,23 @@ fn palette_tiles_take_focus_and_say_which_is_chosen(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(chosen.len(), 1, "{nodes:?}");
     assert!(chosen.iter().all(|label| label.starts_with("Solar")));
+}
+
+#[gpui_kit::test]
+fn the_title_strip_gets_a_scrim_over_a_pale_sky(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-strip");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    assert!(vcx.debug_bounds("fruit-strip-scrim").is_none());
+    set_fruit(&app, vcx, true);
+    let scrim = vcx.debug_bounds("fruit-strip-scrim").expect("a scrim");
+    let strip = vcx.update(|_, cx| cx.theme().title_bar_height);
+    assert_eq!(scrim.origin.y, px(0.));
+    assert_eq!(scrim.size.height, strip);
+    // Glowing from the bottom, the strip sits on Night: no scrim.
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.glow_from = quill::fruit::GlowFrom::Bottom);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-strip-scrim").is_none());
 }
