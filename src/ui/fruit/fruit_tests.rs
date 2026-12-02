@@ -522,3 +522,31 @@ fn the_flare_moves_unless_motion_is_off(cx: &mut TestAppContext) {
     frames(vcx);
     assert!(vcx.debug_bounds("fruit-motion").is_none());
 }
+
+#[gpui_kit::test]
+fn open_fruit_floats_the_header_and_composer_as_capsules(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-capsules");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    let capsules = [
+        "fruit-title-capsule",
+        "fruit-actions-capsule",
+        "fruit-composer-capsule",
+        "fruit-send-capsule",
+    ];
+    for capsule in capsules {
+        assert!(vcx.debug_bounds(capsule).is_none(), "{capsule}");
+    }
+    set_fruit(&app, vcx, true);
+    for capsule in capsules {
+        assert!(vcx.debug_bounds(capsule).is_some(), "{capsule}");
+    }
+    // Paned keeps the header and composer inside the pane.
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.layout = quill::fruit::FruitLayout::Paned);
+    });
+    frames(vcx);
+    for capsule in capsules {
+        assert!(vcx.debug_bounds(capsule).is_none(), "{capsule}");
+    }
+}

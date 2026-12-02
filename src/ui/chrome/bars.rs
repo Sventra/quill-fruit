@@ -116,6 +116,19 @@ impl QuillApp {
         }
     }
 
+    /// QUILL (Fruit design): a glass capsule of its own, for the parts of
+    /// the header and composer Fruit splits out of their card. As it is
+    /// when the window draws no cards.
+    pub(in crate::ui) fn capsule_frame<E: Styled + FluentBuilder>(&self, this: E, cx: &App) -> E {
+        let chrome = self.chrome();
+        match chrome.metrics.look {
+            Look::Lines => this,
+            Look::Cards => {
+                pill(this, &chrome, cx.theme(), self.card_glass(cx).as_ref()).rounded_full()
+            }
+        }
+    }
+
     /// The card the bars gather in: a pill's fill, edge and shadow, or its
     /// glass. Classic has none, so it returns `this`.
     pub(in crate::ui) fn stack_card<E: Styled + FluentBuilder>(&self, this: E, cx: &App) -> E {

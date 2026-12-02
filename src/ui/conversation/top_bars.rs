@@ -33,14 +33,35 @@ impl QuillApp {
             }
             PaneMode::Synthetic | PaneMode::Connecting => (None, Vec::new()),
         };
+        // Fruit design: the header floats as its own capsules, and the
+        // other bars gather in a card under it.
+        let (split, header) = match header {
+            Some(header) if self.fruit_header_capsules() => (Some(header), None),
+            header => (None, header),
+        };
         let rows: Vec<AnyElement> = header
             .into_iter()
             .chain(self.call_rows(cx))
             .chain(bars)
             .collect();
+        if let Some(header) = split {
+            let card = (!rows.is_empty()).then(|| self.bars_card(rows, cx));
+            return div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(div().block_mouse_except_scroll().child(header))
+                .children(card)
+                .into_any_element();
+        }
         if rows.is_empty() {
             return Empty.into_any_element();
         }
+        self.bars_card(rows, cx)
+    }
+
+    /// The bars' card: each row with a hairline between.
+    fn bars_card(&self, rows: Vec<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
         let inset = px(self.density().header_inset_x);
         let mut card = div()
             .id("conversation-bars-card")

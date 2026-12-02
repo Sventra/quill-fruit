@@ -12,6 +12,14 @@ use quill::lang::{keys, tr};
 const TITLE_PX: f32 = 26.;
 
 impl QuillApp {
+    /// Whether the header floats as capsules (Fruit's Open layout over
+    /// cards; Paned keeps it inside the pane).
+    pub(in crate::ui) fn fruit_header_capsules(&self) -> bool {
+        self.fruit_look().is_on()
+            && self.draws_cards()
+            && self.appearance.fruit.layout == quill::fruit::FruitLayout::Open
+    }
+
     /// The chat list's large title while Fruit draws the cards.
     pub(in crate::ui) fn fruit_large_title(&self) -> Option<AnyElement> {
         if !self.fruit_look().is_on() || !self.draws_cards() {
