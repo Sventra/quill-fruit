@@ -14,12 +14,11 @@ code is marked `QUILL`. (The patch was first made on 0.3.8, vendored in
 
 0.3.15 note: upstream replaced its `CAMetalDisplayLink` frame source with
 the view's `CADisplayLink` and draws a frame right after input
-(`draw_after_input`). Quill keeps its on-demand `CAMetalDisplayLink`:
-`display_link.rs` and `metal_renderer.rs` are Quill's 0.3.14 files (upstream's
-only changes to them were that switch), and `Cargo.toml` keeps the
-`CAMetalDisplayLink` feature of `objc2-quartz-core` in place of
-`CADisplayLink`. `build.rs` carries upstream's new header line next to
-Quill's. Background: `docs/decisions/gpui-kit-0-12-0.md`.
+(`draw_after_input`). Quill took the switch afterwards
+(`docs/decisions/view-display-link.md`): `display_link.rs` is upstream's
+0.3.15 file plus `DisplayLink::target_timestamp`, and `metal_renderer.rs`
+takes every frame's drawable from the layer, as upstream's does. `build.rs`
+carries upstream's new header line next to Quill's.
 
 0.3.14 note: upstream draws opaque quads first in a depth pre-pass. A frame
 with glass skips it (a lens batch ends the render pass, memoryless depth goes
@@ -222,14 +221,11 @@ they hold the lines' text, so the app decides where they may be kept.
 
 ## Display link teardown outside its update (issue #1389)
 
-`src/display_link.rs`: a window stops its link when it goes idle, and that
-happens from inside the link's own `metalDisplayLink:needsUpdate:`. Dropping
-a `MetalFrameSource` there now only pauses the link; it is invalidated on the
-main queue after the update returns (`invalidate_retired`), as Chromium does
-from its link callbacks. `MetalFrameSource::new` and a draw without a link
-(`MetalRenderer::draw`, before `nextDrawable`) invalidate any such link first,
-so none is left attached to the layer. Invalidating mid-update is the suspect
-for a null-pointer crash about a second after launch on macOS 14.
+Retired with the `CAMetalDisplayLink` (`docs/decisions/view-display-link.md`).
+A window's `CADisplayLink` is made once and only paused between bursts, so no
+link is invalidated inside its own callback any more; it is invalidated when
+its window closes. `src/display_link.rs` adds `DisplayLink::target_timestamp`
+for Quill's video clock.
 
 ## Right-to-left lines (RTL sweep)
 
@@ -344,11 +340,9 @@ the generated shader header.
 
 ## Glass under a display link
 
-Changed by the Quill project in 2026 (docs/decisions/glass-display-link.md).
-`src/metal_renderer/drawables.rs` (new): which drawable a frame draws into.
-A frame in a `CAMetalDisplayLink` update never calls `-[CAMetalLayer
-nextDrawable]`, which throws `CAMetalLayerInvalidOperation` there: glass on a
-framebuffer-only link drawable draws flat, a link drawable in the wrong
-format is skipped, and either frame is presented again in the next update
-(`MetalRenderer::owes_present`). `src/metal_renderer.rs`: `draw` uses it, and
+Changed by the Quill project in 2026 (docs/decisions/glass-display-link.md):
 `release_idle_drawables` no longer makes the layer framebuffer-only again.
+The rules for a `CAMetalDisplayLink`'s own drawables (`drawables.rs`,
+`owes_present`) went with that link (`docs/decisions/view-display-link.md`):
+every frame asks the layer, so glass swaps a framebuffer-only drawable for
+the layer's next one, and a drawable in the wrong format likewise.

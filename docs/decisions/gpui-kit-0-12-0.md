@@ -49,6 +49,9 @@ upstream's wrapper used.
 
 ### Kept: `CAMetalDisplayLink` on macOS
 
+Superseded the next day: Quill moved to the view's `CADisplayLink` after an
+A/B comparison (`docs/decisions/view-display-link.md`).
+
 Upstream's reason for the switch is in its `display_link.rs`: a
 `CADisplayLink` only paces frames, and the renderer presents each drawable
 at once instead of queuing it for a timestamp several refreshes ahead, which

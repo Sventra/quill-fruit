@@ -29,7 +29,6 @@ use core_foundation_sys::number::{CFBooleanGetValue, CFBooleanRef};
 use core_graphics::display::CGDirectDisplayID;
 use ctor::ctor;
 use futures::channel::oneshot;
-use gpui_util::ResultExt;
 use objc2::{
     AnyThread, MainThreadMarker, Message, class, msg_send,
     rc::{Retained, autoreleasepool},
@@ -665,7 +664,46 @@ struct FrameIdle {
     /// waker, however the link came to stop: idling, or a restart that
     /// found no screen yet or missed the occlusion change that would have
     /// retried it.
-    visible: AtomicBool,
+    visible: AtomicBool,    /// Where the current display link tick stands (`TickState`), so a key
+    /// press can draw at once instead of waiting for the next tick.
+    tick: std::sync::atomic::AtomicU8,
+}
+
+/// Quill: what has happened since the display link's current tick began.
+/// A key press draws at once only from `Woken`: GPUI wants a frame and none
+/// went out in this refresh, so drawing early never presents twice in one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum TickState {
+    /// The tick began; nothing asked for a frame since.
+    Fresh = 0,
+    /// GPUI asked for a frame since the tick began, and none was drawn.
+    Woken = 1,
+    /// A frame went out in this refresh.
+    Presented = 2,
+}
+
+impl FrameIdle {
+    fn tick(&self) -> TickState {
+        match self.tick.load(Ordering::Relaxed) {
+            1 => TickState::Woken,
+            2 => TickState::Presented,
+            _ => TickState::Fresh,
+        }
+    }
+
+    fn set_tick(&self, state: TickState) {
+        self.tick.store(state as u8, Ordering::Relaxed);
+    }
+
+    fn note_wake(&self) {
+        let _ = self.tick.compare_exchange(
+            TickState::Fresh as u8,
+            TickState::Woken as u8,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
+    }
 }
 
 struct MacWindowState {
@@ -921,34 +959,27 @@ impl MacWindowState {
         let Some(main_thread) = crate::main_thread_marker() else {
             return;
         };
-        let Some(layer) = self.renderer.layer().map(|layer| layer.retain()) else {
-            return;
-        };
         let data = self.native_view.as_ptr() as *mut c_void;
+        // SAFETY: `native_view` is this window's live `GPUIView`.
+        let view = unsafe { self.native_view.cast::<NSView>().as_ref() };
         let window_state = self.this.clone();
         let source = self
             .frame_source
             .get_or_insert_with(|| WindowFrameSource::new(data, step));
-        source
-            .start(&layer, main_thread, move |update| {
-                if let Some(window_state) = window_state.upgrade() {
-                    metal_frame(&window_state, update);
-                }
-            })
-            .log_err();
+        source.start(view, main_thread, move || {
+            if let Some(window_state) = window_state.upgrade() {
+                view_frame(&window_state);
+            }
+        });
         let running = source.is_running();
-        self.renderer.set_display_link_attached(running);
         self.frame_idle.running.store(running, Ordering::Relaxed);
     }
 
     fn stop_display_link(&mut self) {
         self.frame_idle.running.store(false, Ordering::Relaxed);
         if let Some(frame_source) = self.frame_source.as_mut() {
-            // Detach the link rather than pause it, so that a draw without
-            // one can take the layer's `nextDrawable`.
             frame_source.stop();
         }
-        self.renderer.set_display_link_attached(false);
     }
 
     fn is_maximized(&self) -> bool {
@@ -2213,6 +2244,7 @@ impl PlatformWindow for MacWindow {
         // leave the display link stopped.
         self.2.demand.store(false, Ordering::Relaxed);
         self.2.drew.store(true, Ordering::Relaxed);
+        self.2.set_tick(TickState::Presented);
         let mut this = self.0.lock();
         let native_view_layout = native_views::plan_layout(&this, scene);
         native_views::update_background(&mut this, scene);
@@ -2225,11 +2257,6 @@ impl PlatformWindow for MacWindow {
             objc2::exception::catch(std::panic::AssertUnwindSafe(|| renderer.draw(scene)))
         {
             log::error!("drawing a frame threw {exception:?}");
-        }
-        // Quill: a frame the screen is short of is presented again in the
-        // display link's next update (`MetalRenderer::owes_present`).
-        if this.renderer.owes_present() {
-            self.2.demand.store(true, Ordering::Relaxed);
         }
         drop(this);
         native_views::apply_layout(&self.0, native_view_layout);
@@ -2302,6 +2329,7 @@ impl PlatformWindow for MacWindow {
             .requests();
         let idle = self.2.clone();
         Some(Rc::new(move || {
+            idle.note_wake();
             if idle.visible.load(Ordering::Relaxed) && !idle.running.load(Ordering::Relaxed) {
                 requests.merge_data(1);
             }
@@ -2341,10 +2369,10 @@ impl PlatformWindow for MacWindow {
             "screen_display_id": display_id_for_screen(screen),
             "frame": [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height],
             "backing_scale_factor": window.backingScaleFactor(),
-            // Quill: one `CAMetalDisplayLink`, running only while frames are
-            // wanted (`link_pace`).
+            // Quill: the view's `CADisplayLink`, running only while frames
+            // are wanted (`link_pace`).
             "frame_source": serde_json::json!({
-                "kind": "CAMetalDisplayLink",
+                "kind": "CADisplayLink",
                 "running": state
                     .frame_source
                     .as_ref()
@@ -2353,7 +2381,6 @@ impl PlatformWindow for MacWindow {
                 "idle_running": state.frame_idle.running.load(Ordering::Relaxed),
             }),
             "renderer": {
-                "display_link_attached": state.renderer.is_display_link_attached(),
                 "presents_with_transaction": state.renderer.presents_with_transaction(),
                 "layer": layer,
             },
@@ -2913,11 +2940,17 @@ extern "C" fn handle_key_equivalent(
     if native_views::is_routing_key_equivalent(&unsafe { get_window_state(this) }) {
         return Bool::NO;
     }
-    handle_key_event(this, native_event, true)
+    let handled = handle_key_event(this, native_event, true);
+    // A handled key equivalent never reaches `keyDown:`, so draw for it here.
+    if handled.as_bool() {
+        draw_after_input(this);
+    }
+    handled
 }
 
 extern "C" fn handle_key_down(this: &AnyObject, _: Sel, native_event: *mut AnyObject) {
     handle_key_event(this, native_event, false);
+    draw_after_input(this);
 }
 
 extern "C" fn handle_key_up(this: &AnyObject, _: Sel, native_event: *mut AnyObject) {
@@ -3719,20 +3752,40 @@ extern "C" fn step(view: *mut c_void) {
     run_step(&window_state, None);
 }
 
-/// Quill: a display link update, drawing into the drawable it hands out.
-fn metal_frame(
-    window_state: &Rc<Mutex<MacWindowState>>,
-    update: &objc2_quartz_core::CAMetalDisplayLinkUpdate,
-) {
+/// Quill: a display link tick; the frame takes its drawable from the layer.
+fn view_frame(window_state: &Rc<Mutex<MacWindowState>>) {
     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
     {
-        let mut lock = window_state.lock();
-        if let Some((display_id, period)) = lock.link_display {
-            crate::display_link::note_present(display_id, update, period);
+        let lock = window_state.lock();
+        lock.frame_idle.set_tick(TickState::Fresh);
+        if let Some((display_id, period)) = lock.link_display
+            && let Some(target) = lock
+                .frame_source
+                .as_ref()
+                .and_then(WindowFrameSource::target_timestamp)
+        {
+            crate::display_link::note_present(display_id, target, period);
         }
-        lock.renderer.set_frame_drawable(Some(update.drawable()));
     }
     run_step(window_state, signal_at);
+}
+
+/// Quill: draw right after a key press instead of waiting up to a refresh
+/// for the display link's next tick, when GPUI wants a frame and none went
+/// out in this refresh yet. With the link paused, the frame waker already
+/// draws at once.
+fn draw_after_input(this: &AnyObject) {
+    let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
+    let window_state = unsafe { get_window_state(this) };
+    {
+        let lock = window_state.lock();
+        if !lock.frame_idle.running.load(Ordering::Relaxed)
+            || lock.frame_idle.tick() != TickState::Woken
+        {
+            return;
+        }
+    }
+    run_step(&window_state, signal_at);
 }
 
 fn run_step(
@@ -3746,23 +3799,17 @@ fn run_step(
     idle.drew.store(false, Ordering::Relaxed);
     idle.demand.store(false, Ordering::Relaxed);
     let running = idle.running.load(Ordering::Relaxed);
-    // Quill: a frame the screen is short of is presented again.
-    let require_presentation = lock.renderer.owes_present();
 
     if let Some(mut callback) = lock.request_frame_callback.take() {
         drop(lock);
         callback(RequestFrameOptions {
             signal_at,
             signal_source: FrameRequestSource::NativeCallback,
-            require_presentation,
             ..Default::default()
         });
         lock = window_state.lock();
         lock.request_frame_callback = Some(callback);
     }
-    // A frame with nothing to draw leaves its drawable unused; releasing it
-    // lets the link hand it out again.
-    lock.renderer.set_frame_drawable(None);
 
     let step = Step {
         drew: idle.drew.load(Ordering::Relaxed),

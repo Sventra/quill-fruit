@@ -249,8 +249,8 @@ version = "0.3.2"
 features = [
     "std",
     "CALayer",
-    "CAMetalDisplayLink",
     "CAMetalLayer",
+    "CADisplayLink",
     "objc2-metal",
     "objc2-core-foundation",
     "objc2-core-graphics",
