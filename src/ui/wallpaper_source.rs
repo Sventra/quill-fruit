@@ -344,7 +344,12 @@ mod tests {
         assert!(out.is_whole());
         let picture = out.picture();
         assert_eq!(
-            (picture.raster.width, picture.raster.height, picture.x, picture.y),
+            (
+                picture.raster.width,
+                picture.raster.height,
+                picture.x,
+                picture.y
+            ),
             (320, 200, 0, 0)
         );
     }

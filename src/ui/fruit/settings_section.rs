@@ -150,24 +150,22 @@ impl QuillApp {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.choose_fruit_palette(palette, cx);
                     }))
-                    .child(
-                        paint_wallpaper(
-                            div()
-                                .relative()
-                                .size(THUMB)
-                                .rounded(theme.radius_lg)
-                                .overflow_hidden()
-                                .border_2()
-                                .border_color(if selected {
-                                    theme.primary
-                                } else {
-                                    theme.border
-                                }),
-                            Some(&flare),
-                            0,
-                            Slot::Thumb,
-                        ),
-                    )
+                    .child(paint_wallpaper(
+                        div()
+                            .relative()
+                            .size(THUMB)
+                            .rounded(theme.radius_lg)
+                            .overflow_hidden()
+                            .border_2()
+                            .border_color(if selected {
+                                theme.primary
+                            } else {
+                                theme.border
+                            }),
+                        Some(&flare),
+                        0,
+                        Slot::Thumb,
+                    ))
                     .child(
                         div()
                             .text_xs()
