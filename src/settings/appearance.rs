@@ -243,6 +243,9 @@ pub struct AppearancePrefs {
     /// Appearance → Glass effects → the tuning dials (`crate::glass_tuning`).
     #[serde(default)]
     pub glass_tuning: crate::glass_tuning::GlassTuning,
+    /// Appearance › Fruit design (`crate::fruit`). Off by default.
+    #[serde(default)]
+    pub fruit: crate::fruit::FruitPrefs,
     /// Message text size in px.
     #[serde(default = "default_font_size")]
     pub font_size_px: u8,
@@ -348,6 +351,7 @@ impl Default for AppearancePrefs {
             layout: crate::layout_style::LayoutStyle::Classic,
             material: crate::glass::Material::Solid,
             glass_tuning: Default::default(),
+            fruit: Default::default(),
             font_size_px: FONT_SIZE_DEFAULT,
             bubbles: true,
             preview_lines: crate::chatlist_style::PREVIEW_LINES_DEFAULT,
@@ -570,6 +574,11 @@ mod tests {
             material: crate::glass::Material::Glass,
             glass_tuning: crate::glass_tuning::GlassTuning::default()
                 .with(crate::glass_tuning::GlassDial::Bend, 120.0),
+            fruit: crate::fruit::FruitPrefs {
+                enabled: true,
+                glow_from: crate::fruit::GlowFrom::Bottom,
+                ..crate::fruit::FruitPrefs::default().with_color(1, 0x336699)
+            },
             font_size_px: 17,
             bubbles: false,
             preview_lines: 3,
