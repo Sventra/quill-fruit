@@ -93,3 +93,27 @@ fn as_custom_keeps_the_colours_shown() {
     assert_eq!(custom.colors(), LAGOON);
     assert_eq!(custom.as_custom(), custom);
 }
+
+#[test]
+fn a_malformed_fruit_keeps_the_rest_of_the_file() {
+    let json = r##"{"layout":"floating","font_size_px":17,"fruit":{"enabled":true,"flare_pct":-5,"grain_pct":70000,"custom":["#fff"],"palette":"aurora"}}"##;
+    let prefs: AppearancePrefs = serde_json::from_str(json).expect("the file still loads");
+    assert_eq!(prefs.layout, crate::layout_style::LayoutStyle::Floating);
+    assert_eq!(prefs.font_size_px, 17);
+    let fruit = prefs.fruit;
+    assert!(fruit.enabled);
+    assert_eq!(fruit.palette, FruitPalette::Aurora);
+    assert_eq!(fruit.flare(), 1.0);
+    assert_eq!(fruit.grain(), 2.0);
+    assert_eq!(fruit.custom, SOLAR);
+}
+
+#[test]
+fn a_fruit_that_is_not_an_object_reads_as_off() {
+    for value in ["5", "\"on\"", "null", "[true]"] {
+        let json = format!(r#"{{"layout":"floating","fruit":{value}}}"#);
+        let prefs: AppearancePrefs = serde_json::from_str(&json).expect("loads");
+        assert_eq!(prefs.layout, crate::layout_style::LayoutStyle::Floating, "{value}");
+        assert_eq!(prefs.fruit, FruitPrefs::default(), "{value}");
+    }
+}
