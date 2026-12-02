@@ -212,6 +212,15 @@ impl QuillApp {
     /// The glass the Floating cards draw while Glass effects is on and
     /// resolves to glass (the `Card` recipe), else `None`: the opaque
     /// card. Classic has no cards, so never any.
+    /// Whether the window draws cards now (Floating, or Fruit), for parts
+    /// that exist only over cards.
+    pub(in crate::ui) fn draws_cards(&self) -> bool {
+        match self.look() {
+            Look::Lines => false,
+            Look::Cards => true,
+        }
+    }
+
     pub(in crate::ui) fn card_glass(&self, cx: &App) -> Option<LensStyle> {
         match self.look() {
             Look::Lines => None,

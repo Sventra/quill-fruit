@@ -373,10 +373,10 @@ pub fn bg_black() -> Rgba {
 pub fn bg_code() -> Rgba {
     pick_key(K::FilterInputInactiveBg, 0x22262d, 0xf6f8fa, Some(0x0))
 }
-/// Fruit design's bubble opacity (1.0 with Fruit off), set by
-/// `apply_appearance` on the UI thread. Message bubbles multiply their
-/// fill's alpha by it.
 thread_local! {
+    /// Fruit design's bubble opacity (1.0 with Fruit off), set by
+    /// `apply_appearance` on the UI thread. Message bubbles multiply their
+    /// fill's alpha by it.
     static BUBBLE_ALPHA: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
 }
 

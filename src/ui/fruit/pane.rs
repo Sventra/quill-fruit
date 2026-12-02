@@ -9,7 +9,6 @@ use crate::ui::glass::GlassRole;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
 use quill::fruit::{FruitGlass, FruitLayout, FruitLook};
-use quill::layout_style::Look;
 
 /// How much of the frost the pane's own glass keeps (Paned, not matched).
 const OWN_FROST: f32 = 0.75;
@@ -19,7 +18,7 @@ impl QuillApp {
     pub(in crate::ui) fn fruit_paned(&self) -> bool {
         matches!(self.fruit_look(), FruitLook::On(_))
             && self.appearance.fruit.layout == FruitLayout::Paned
-            && self.look() == Look::Cards
+            && self.draws_cards()
     }
 
     /// The pane's glass: the sidebar's, or its own deeper frost.

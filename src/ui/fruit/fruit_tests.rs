@@ -500,3 +500,25 @@ fn every_look_option_has_its_row(cx: &mut TestAppContext) {
     click(vcx, "fruit-match-glass");
     assert!(QuillApp::load_appearance().fruit.match_glass);
 }
+
+#[gpui_kit::test]
+fn the_flare_moves_unless_motion_is_off(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-motion");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.motion = Some(quill::fruit::FruitMotion::Calm);
+        });
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-motion").is_some());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.motion = Some(quill::fruit::FruitMotion::Off)
+        });
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-motion").is_none());
+}

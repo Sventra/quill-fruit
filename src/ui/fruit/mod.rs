@@ -7,6 +7,7 @@
 mod chrome;
 pub(in crate::ui) mod controls;
 mod demo;
+mod motion;
 mod options;
 mod pane;
 mod settings_section;

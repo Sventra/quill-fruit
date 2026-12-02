@@ -7,7 +7,6 @@ use crate::ui::QuillApp;
 use crate::ui::chat_list_state::SidebarTab;
 use gpui_kit::*;
 use quill::lang::{keys, tr};
-use quill::layout_style::Look;
 
 /// The large title's size and weight.
 const TITLE_PX: f32 = 26.;
@@ -15,7 +14,7 @@ const TITLE_PX: f32 = 26.;
 impl QuillApp {
     /// The chat list's large title while Fruit draws the cards.
     pub(in crate::ui) fn fruit_large_title(&self) -> Option<AnyElement> {
-        if !self.fruit_look().is_on() || self.look() != Look::Cards {
+        if !self.fruit_look().is_on() || !self.draws_cards() {
             return None;
         }
         let title = match self.chat_list.tab {
