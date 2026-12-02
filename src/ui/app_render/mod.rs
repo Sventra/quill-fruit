@@ -128,6 +128,7 @@ impl Render for QuillApp {
             self.request_animation_tick(30, cx);
         }
         let status_toast = self.status_toast_in(None, cx);
+        let story_editor = self.story_editor_layer(window, cx);
         // The menus' and layers' focus hand-off runs first in
         // `per_window_upkeep`, so a chat window's frame runs its own.
         // The rest is the app's: no window asked for what it opens.
@@ -527,10 +528,14 @@ impl Render for QuillApp {
                     ),
                 }
             })
+            // The story editor, and the composer (the send box) over it
+            // once the edit is rendered.
+            .children(story_editor)
             // Phase 9.3: story composer overlay above the story viewer.
-            .when(self.stories.composer.is_open(), |this| {
-                this.child(self.story_composer_overlay(cx))
-            })
+            .when(
+                self.stories.composer.is_open() && !self.story_editor_in_front(),
+                |this| this.child(self.story_composer_overlay(cx)),
+            )
             // Phase 9.7: chat story page overlay (albums / chat page /
             // archive) above the story composer.
             .when(self.stories.page.is_some(), |this| {

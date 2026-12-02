@@ -3,7 +3,7 @@
 
 use super::story_albums::StoryPrivacyEdit;
 use super::*;
-use gpui_kit::component::input::TextareaState;
+use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use quill::lang::{keys, tr};
 use quill::story_composer::StoryComposer;
@@ -346,6 +346,12 @@ pub(crate) struct StoryUi {
     /// inputs.
     pub(super) composer_link: Entity<TextareaState>,
     pub(super) composer_reaction: Entity<TextareaState>,
+    /// The story editor over the composer, while a photo is being edited
+    /// (`story_editor`); its layer's focus, and the field its text tool
+    /// types into.
+    pub(super) editor: Option<Box<super::story_editor::StoryEditor>>,
+    pub(super) editor_focus: FocusHandle,
+    pub(super) editor_text: Entity<TextareaState>,
     pub(super) privacy_user_search: Entity<TextareaState>,
     /// B14: the current video story's clip: waiting for it, its player
     /// (`Purpose::Story`, drawn by `video_frame` in the story frame), or
@@ -518,6 +524,18 @@ impl StoryUi {
                 .auto_grow(1, 1)
                 .submit_on_enter(false)
         });
+        // The story editor's text tool types into this field.
+        let story_editor_text = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 8)
+                .submit_on_enter(false)
+        });
+        cx.subscribe(&story_editor_text, |this, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.story_editor_typed(cx);
+            }
+        })
+        .detach();
         // Phase 9.5: the privacy editor's contact search.
         let story_more_search = cx.new(|cx| {
             // No placeholder: the viewer draws its own on the dark chrome
@@ -548,6 +566,9 @@ impl StoryUi {
             composer_user_search: story_composer_user_search,
             composer_link: story_composer_link,
             composer_reaction: story_composer_reaction,
+            editor: None,
+            editor_focus: cx.focus_handle(),
+            editor_text: story_editor_text,
             privacy_user_search: story_privacy_user_search,
             video: Default::default(),
             muted: false,

@@ -196,7 +196,7 @@ impl QuillApp {
                     )
                     .child(name(tr(keys::Q_MEDIA_NEW_STORY).to_string()))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_story_composer(window, cx);
+                        this.start_new_story(window, cx);
                     })),
             );
         }

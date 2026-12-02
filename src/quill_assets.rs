@@ -181,7 +181,20 @@ gpui_kit::assets::icon_assets!(
         AppWindow,
         // Inline keyboard buy buttons (`ui::message_payments::corner_icon`).
         CreditCard,
-        MessageCirclePlus
+        MessageCirclePlus,
+        // The story editor's tools.
+        Shapes,
+        Highlighter,
+        Droplet,
+        MoveUpRight,
+        Type,
+        Pen,
+        Brush,
+        TextAlignStart,
+        TextAlignCenter,
+        TextAlignEnd,
+        Circle,
+        RectangleHorizontal
     ]
 );
 
