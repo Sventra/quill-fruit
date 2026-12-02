@@ -49,6 +49,9 @@ landed it.
   place, from that window's width (`WindowSlices.width`, written by the
   window's own render). When a resize crosses 600 the window's slices
   are rendered again (`note_window_width`).
+- While Fruit design is on, the layout in force is Floating
+  (`layout_style::with_fruit`); the stored choice is kept
+  (docs/decisions/fruit-design.md).
 - `QUILL_DEMO_LAYOUT=classic|floating` overrides the choice for demos;
   it is read once, in the core crate.
 - The card radius is `theme.radius × 4` (24 at the default radius 6),
