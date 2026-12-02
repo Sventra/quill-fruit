@@ -5,6 +5,7 @@
 #![deny(clippy::indexing_slicing)]
 
 pub(in crate::ui) mod controls;
+mod demo;
 mod settings_section;
 
 use super::app::QuillApp;
