@@ -1,0 +1,86 @@
+use super::*;
+use crate::settings::AppearancePrefs;
+
+const SOLAR: [u32; 5] = [0xefe6ff, 0xffb8cf, 0xff2a6d, 0x4b4bd8, 0x110d22];
+const AURORA: [u32; 5] = [0xd9fff2, 0x7af5c8, 0x20c997, 0x3a5bd9, 0x07121c];
+const EMBER: [u32; 5] = [0xfff1d6, 0xffc46b, 0xff5a1f, 0x8a1c3c, 0x140a0a];
+const LAGOON: [u32; 5] = [0xe3f6ff, 0x8fd8ff, 0x2f9bff, 0x6a3df0, 0x070c1d];
+const MONO: [u32; 5] = [0xf2f2f7, 0xc7c7cc, 0x8e8e93, 0x3a3a3c, 0x0a0a0c];
+
+#[test]
+fn defaults_are_off_solar_full_strength() {
+    let prefs = FruitPrefs::default();
+    assert!(!prefs.enabled);
+    assert_eq!(prefs.palette, FruitPalette::Solar);
+    assert_eq!(prefs.colors(), SOLAR);
+    assert_eq!(prefs.flare(), 1.0);
+    assert_eq!(prefs.grain(), 1.0);
+    assert_eq!(prefs.glow_from, GlowFrom::Top);
+}
+
+#[test]
+fn every_preset_has_its_colours() {
+    let expected = [
+        (FruitPalette::Solar, SOLAR),
+        (FruitPalette::Aurora, AURORA),
+        (FruitPalette::Ember, EMBER),
+        (FruitPalette::Lagoon, LAGOON),
+        (FruitPalette::Mono, MONO),
+    ];
+    assert_eq!(PRESETS, expected);
+    for (palette, colors) in expected {
+        assert_eq!(FruitPrefs::default().with_palette(palette).colors(), colors);
+    }
+}
+
+#[test]
+fn editing_a_colour_makes_the_palette_custom() {
+    let edited = FruitPrefs::default()
+        .with_palette(FruitPalette::Aurora)
+        .with_color(2, 0x123456);
+    assert_eq!(edited.palette, FruitPalette::Custom);
+    assert_eq!(
+        edited.colors(),
+        [0xd9fff2, 0x7af5c8, 0x123456, 0x3a5bd9, 0x07121c]
+    );
+    assert_eq!(edited.with_color(5, 0xffffff), edited);
+}
+
+#[test]
+fn a_file_without_fruit_loads_fruit_off() {
+    let prefs: AppearancePrefs = serde_json::from_str(r#"{"layout":"floating"}"#).expect("prefs");
+    assert_eq!(prefs.fruit, FruitPrefs::default());
+    assert_eq!(prefs.layout, crate::layout_style::LayoutStyle::Floating);
+}
+
+#[test]
+fn hand_edited_values_are_clamped_or_defaulted() {
+    let json = r#"{"fruit":{"enabled":true,"palette":"banana","flare_pct":900,"grain_pct":201,"glow_from":"sideways","custom":[4294967295,0,0,0,0]}}"#;
+    let prefs: AppearancePrefs = serde_json::from_str(json).expect("prefs");
+    let fruit = prefs.fruit;
+    assert!(fruit.enabled);
+    assert_eq!(fruit.palette, FruitPalette::Solar);
+    assert_eq!(fruit.flare(), 2.0);
+    assert_eq!(fruit.grain(), 2.0);
+    assert_eq!(fruit.glow_from, GlowFrom::Top);
+    let custom = FruitPrefs {
+        palette: FruitPalette::Custom,
+        ..fruit
+    };
+    assert_eq!(custom.colors().first().copied(), Some(0xFFFFFF));
+}
+
+#[test]
+fn prefs_round_trip() {
+    let prefs = FruitPrefs {
+        enabled: true,
+        palette: FruitPalette::Custom,
+        custom: [1, 2, 3, 4, 5],
+        flare_pct: 35,
+        grain_pct: 160,
+        glow_from: GlowFrom::Bottom,
+    };
+    let json = serde_json::to_string(&prefs).expect("json");
+    let back: FruitPrefs = serde_json::from_str(&json).expect("back");
+    assert_eq!(back, prefs);
+}
