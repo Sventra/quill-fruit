@@ -99,6 +99,7 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(m.sidebar_gap))
+            .children(self.fruit_large_title())
             .child(self.sidebar_header(mode, cx))
             .when_some(
                 (self.chat_list.tab == SidebarTab::Chats)

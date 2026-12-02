@@ -4,6 +4,7 @@
 //! them draws what it drew before (docs/decisions/fruit-design.md).
 #![deny(clippy::indexing_slicing)]
 
+mod chrome;
 pub(in crate::ui) mod controls;
 mod demo;
 mod pane;
@@ -19,6 +20,19 @@ thread_local! {
 
 /// Fruit's dark ink for text on glass cards.
 const DARK_INK: u32 = 0x15121e;
+
+thread_local! {
+    /// Fruit's rounder message bubbles, while Fruit is on.
+    static BUBBLE_RADIUS: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Message bubbles' corner radius under Fruit (Messages-like).
+const FRUIT_BUBBLE_RADIUS: f32 = 18.;
+
+/// The bubble radius Fruit sets, if on.
+pub(in crate::ui) fn bubble_radius() -> Option<gpui_kit::Pixels> {
+    BUBBLE_RADIUS.with(std::cell::Cell::get).map(gpui_kit::px)
+}
 
 /// The ink cards draw their text in, if Fruit sets one.
 pub(in crate::ui) fn card_ink() -> Option<gpui_kit::Hsla> {
@@ -41,6 +55,8 @@ impl QuillApp {
             FruitLook::On(_) | FruitLook::Off => None,
         };
         CARD_INK.with(|cell| cell.set(ink));
+        let radius = self.fruit_look().is_on().then_some(FRUIT_BUBBLE_RADIUS);
+        BUBBLE_RADIUS.with(|cell| cell.set(radius));
     }
 
     /// What Fruit design draws now: the stored switch, or `QUILL_FRUIT`.

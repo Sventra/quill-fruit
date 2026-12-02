@@ -458,3 +458,18 @@ fn paned_puts_the_conversation_in_its_own_pane(cx: &mut TestAppContext) {
     set_fruit(&app, vcx, false);
     assert!(vcx.debug_bounds("fruit-chat-pane").is_none());
 }
+
+#[gpui_kit::test]
+fn fruit_titles_the_list_and_rounds_the_bubbles(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-chrome");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    assert!(vcx.debug_bounds("fruit-large-title").is_none());
+    assert_eq!(super::bubble_radius(), None);
+    set_fruit(&app, vcx, true);
+    assert!(vcx.debug_bounds("fruit-large-title").is_some());
+    assert!(super::bubble_radius().is_some());
+    set_fruit(&app, vcx, false);
+    assert!(vcx.debug_bounds("fruit-large-title").is_none());
+    assert_eq!(super::bubble_radius(), None);
+}

@@ -517,6 +517,10 @@ fn message_bubble_with_quote(
         .when(bubbleless, |this| {
             this.bg(gpui_kit::transparent_black()).border_0()
         })
+        .when_some(
+            super::fruit::bubble_radius().filter(|_| !look.plain && !bubbleless),
+            |this, radius| this.rounded(radius),
+        )
         .text_color(if look.plain {
             look.text
         } else if row.outgoing {
