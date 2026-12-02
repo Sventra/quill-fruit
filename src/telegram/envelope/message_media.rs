@@ -171,6 +171,14 @@ impl ParsedFile {
         Some((self.local.downloaded_size() as f32 / total as f32).clamp(0.0, 1.0))
     }
 
+    /// How much of a file being sent the server has, 0 to 1. `None` when
+    /// the file is not being sent or its size is unknown.
+    pub fn upload_progress(&self) -> Option<f32> {
+        let uploaded = self.local.uploaded_size()?;
+        let total = self.display_size();
+        (total > 0).then(|| (uploaded as f32 / total as f32).clamp(0.0, 1.0))
+    }
+
     pub fn display_size(&self) -> i64 {
         if self.size > 0 {
             self.size
@@ -213,8 +221,12 @@ pub enum LocalFileState {
     },
     /// The file is being sent (`remoteFile.is_uploading_active`). It keeps
     /// the local state it was in, whatever that was: sending says nothing
-    /// about how much is on disk.
-    Uploading(Box<LocalFileState>),
+    /// about how much is on disk. `uploaded_size` is how much of it the
+    /// server has (`remoteFile.uploaded_size`).
+    Uploading {
+        local: Box<LocalFileState>,
+        uploaded_size: i64,
+    },
 }
 
 impl Default for LocalFileState {
@@ -263,18 +275,33 @@ impl LocalFileState {
         }
     }
 
-    /// The file is on its way out; its local state stays what it was.
-    pub fn into_uploading(self) -> Self {
+    /// The file is on its way out with `uploaded_size` bytes sent; its
+    /// local state stays what it was.
+    pub fn into_uploading(self, uploaded_size: i64) -> Self {
         match self {
-            Self::Uploading(_) => self,
-            other => Self::Uploading(Box::new(other)),
+            Self::Uploading { local, .. } => Self::Uploading {
+                local,
+                uploaded_size,
+            },
+            other => Self::Uploading {
+                local: Box::new(other),
+                uploaded_size,
+            },
+        }
+    }
+
+    /// Bytes the server has of a file being sent; `None` when none is.
+    pub fn uploaded_size(&self) -> Option<i64> {
+        match self {
+            Self::Uploading { uploaded_size, .. } => Some(*uploaded_size),
+            _ => None,
         }
     }
 
     /// The local state, whether or not the file is being sent.
     fn local(&self) -> &Self {
         match self {
-            Self::Uploading(inner) => inner.local(),
+            Self::Uploading { local, .. } => local.local(),
             other => other,
         }
     }
@@ -284,7 +311,7 @@ impl LocalFileState {
             Self::Partial { path, .. }
             | Self::Downloading { path, .. }
             | Self::Complete { path, .. } => path,
-            Self::Absent { .. } | Self::Uploading(_) => "",
+            Self::Absent { .. } | Self::Uploading { .. } => "",
         }
     }
 
@@ -294,7 +321,7 @@ impl LocalFileState {
             | Self::Partial { can_download, .. }
             | Self::Downloading { can_download, .. }
             | Self::Complete { can_download, .. } => *can_download,
-            Self::Uploading(_) => false,
+            Self::Uploading { .. } => false,
         }
     }
 
@@ -308,7 +335,7 @@ impl LocalFileState {
     }
 
     pub fn is_uploading(&self) -> bool {
-        matches!(self, Self::Uploading(_))
+        matches!(self, Self::Uploading { .. })
     }
 
     /// Total downloaded bytes so far.
@@ -323,7 +350,7 @@ impl LocalFileState {
             | Self::Complete {
                 downloaded_size, ..
             } => *downloaded_size,
-            Self::Absent { .. } | Self::Uploading(_) => 0,
+            Self::Absent { .. } | Self::Uploading { .. } => 0,
         }
     }
 
@@ -536,7 +563,12 @@ pub(crate) fn parse_file(value: Option<&Value>) -> Result<ParsedFile, ParseError
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if uploading {
-                state.into_uploading()
+                let uploaded = int53_or_zero(
+                    value
+                        .get("remote")
+                        .and_then(|remote| remote.get("uploaded_size")),
+                );
+                state.into_uploading(uploaded)
             } else {
                 state
             }

@@ -2,6 +2,10 @@
 use super::common::*;
 use super::*;
 
+fn upload_stage(session: &Session, id: UploadId) -> Option<UploadStage> {
+    session.stories.uploads.get(id).map(|upload| upload.stage.clone())
+}
+
 #[test]
 fn story_report_flow_through_option_and_text_steps() {
     let (mut session, sink) = session();
@@ -271,8 +275,12 @@ fn story_post_outcome_transitions() {
             .can_post()
     );
 
-    // `postStory` answer → Posting with the temporary story id.
+    // `postStory` answer → Uploading with the temporary story id.
     let extra = session.request(RequestPurpose::PostStory, None);
+    let upload = session
+        .stories
+        .uploads
+        .begin(ChatId(777), serde_json::json!({}), extra);
     apply_json(
         &mut session,
         &seq,
@@ -282,17 +290,16 @@ fn story_post_outcome_transitions() {
             extra.0
         ),
     );
-    let posted = extra;
     assert_eq!(
-        session.stories.post.outcomes.get(posted).cloned(),
-        Some(StoryPostOutcome::Posting {
-            request: posted,
+        upload_stage(&session, upload),
+        Some(UploadStage::Uploading {
+            request: extra,
             story_id: 8
         })
     );
 
     // `updateStoryPostSucceeded` with a matching old_story_id →
-    // Succeeded (and the 9.2 upsert still runs).
+    // Posted (and the 9.2 upsert still runs).
     apply_json(
         &mut session,
         &seq,
@@ -300,13 +307,17 @@ fn story_post_outcome_transitions() {
         r#"{"@type":"updateStoryPostSucceeded","story":{"@type":"story","id":9,"poster_chat_id":777,"date":1,"content":{"@type":"storyContentUnsupported"},"caption":{"@type":"formattedText","text":"","entities":[]}},"old_story_id":8}"#,
     );
     assert_eq!(
-        session.stories.post.outcomes.get(posted).cloned(),
-        Some(StoryPostOutcome::Succeeded { request: posted })
+        upload_stage(&session, upload),
+        Some(UploadStage::Posted { story_id: 9 })
     );
     assert!(session.stories.stories.contains_key(&(777, 9)));
 
     // Failed path: new pending post, then `updateStoryPostFailed`.
     let extra = session.request(RequestPurpose::PostStory, None);
+    let upload = session
+        .stories
+        .uploads
+        .begin(ChatId(777), serde_json::json!({}), extra);
     apply_json(
         &mut session,
         &seq,
@@ -323,13 +334,17 @@ fn story_post_outcome_transitions() {
         r#"{"@type":"updateStoryPostFailed","story":{"@type":"story","id":10,"poster_chat_id":777,"date":1,"content":{"@type":"storyContentUnsupported"},"caption":{"@type":"formattedText","text":"","entities":[]}},"error":{"@type":"error","code":400,"message":"x"},"error_type":{"@type":"canPostStoryResultOk"}}"#,
     );
     assert!(matches!(
-        session.stories.post.outcomes.get(extra),
-        Some(StoryPostOutcome::Failed { .. })
+        upload_stage(&session, upload),
+        Some(UploadStage::Failed { .. })
     ));
 
     // A raw `error` answer on `postStory` → Failed; on `canPostStory`
     // → check_error (the composer stops spinning either way).
     let extra = session.request(RequestPurpose::PostStory, None);
+    let upload = session
+        .stories
+        .uploads
+        .begin(ChatId(777), serde_json::json!({}), extra);
     apply_json(
         &mut session,
         &seq,
@@ -340,8 +355,8 @@ fn story_post_outcome_transitions() {
         ),
     );
     assert!(matches!(
-        session.stories.post.outcomes.get(extra),
-        Some(StoryPostOutcome::Failed { .. })
+        upload_stage(&session, upload),
+        Some(UploadStage::Failed { .. })
     ));
     let extra = session.request(RequestPurpose::CheckCanPostStory, None);
     apply_json(
@@ -444,8 +459,12 @@ fn story_post_second_answer_without_pending_is_absorbed() {
     let (mut session, sink) = session();
     let seq = AtomicU64::new(0);
 
-    // The (single) send: pending `PostStory`, answer → Posting.
+    // The (single) send: pending `PostStory`, answer → Uploading.
     let extra = session.request(RequestPurpose::PostStory, None);
+    let upload = session
+        .stories
+        .uploads
+        .begin(ChatId(777), serde_json::json!({}), extra);
     apply_json(
         &mut session,
         &seq,
@@ -456,8 +475,8 @@ fn story_post_second_answer_without_pending_is_absorbed() {
         ),
     );
     assert_eq!(
-        session.stories.post.outcomes.get(extra).cloned(),
-        Some(StoryPostOutcome::Posting {
+        upload_stage(&session, upload),
+        Some(UploadStage::Uploading {
             request: extra,
             story_id: 8
         })
@@ -473,8 +492,8 @@ fn story_post_second_answer_without_pending_is_absorbed() {
         r#"{"@type":"story","id":8,"poster_chat_id":777,"date":1,"content":{"@type":"storyContentUnsupported"},"caption":{"@type":"formattedText","text":"","entities":[]}}"#,
     );
     assert_eq!(
-        session.stories.post.outcomes.get(extra).cloned(),
-        Some(StoryPostOutcome::Posting {
+        upload_stage(&session, upload),
+        Some(UploadStage::Uploading {
             request: extra,
             story_id: 8
         })

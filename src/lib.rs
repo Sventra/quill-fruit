@@ -271,6 +271,8 @@ pub mod stories_pull;
 pub mod stories_strip;
 pub mod story_album_picker;
 pub mod story_composer;
+pub mod story_drafts;
+pub mod story_privacy;
 pub mod story_cover;
 pub mod story_extras;
 pub mod story_header;

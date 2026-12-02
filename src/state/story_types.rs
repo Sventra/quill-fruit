@@ -1,72 +1,6 @@
 //! Story state types.
 use super::*;
 
-/// Phase 9.3: honest `postStory` UI states — pending while TDLib uploads,
-/// succeeded / failed when `updateStoryPostSucceeded` /
-/// `updateStoryPostFailed` arrive. Every state names the `postStory`
-/// request it is about.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StoryPostOutcome {
-    /// `postStory` answered with a `story`; `story_id` is the temporary
-    /// id the succeeded/failed updates correlate against
-    /// (`old_story_id` / `story.id`).
-    Posting {
-        request: RequestId,
-        story_id: i32,
-    },
-    Succeeded {
-        request: RequestId,
-    },
-    Failed {
-        request: RequestId,
-        message: String,
-    },
-}
-
-impl StoryPostOutcome {
-    /// The `postStory` call this outcome is about.
-    pub fn request(&self) -> RequestId {
-        match self {
-            Self::Posting { request, .. }
-            | Self::Succeeded { request }
-            | Self::Failed { request, .. } => *request,
-        }
-    }
-}
-
-/// The `postStory` outcomes by request, so a composer reads only the
-/// outcome of its own post and another post's outcome never replaces it.
-/// `clear` runs when a composer starts a post, so it stays small.
-#[derive(Debug, Clone, Default)]
-pub struct StoryPostOutcomes {
-    by_request: HashMap<RequestId, StoryPostOutcome>,
-}
-
-impl StoryPostOutcomes {
-    pub fn get(&self, request: RequestId) -> Option<&StoryPostOutcome> {
-        self.by_request.get(&request)
-    }
-
-    pub fn record(&mut self, outcome: StoryPostOutcome) {
-        self.by_request.insert(outcome.request(), outcome);
-    }
-
-    /// The post that is `Posting` as the temporary story `story_id`.
-    pub fn posting_as(&self, story_id: i32) -> Option<RequestId> {
-        self.by_request.values().find_map(|outcome| match outcome {
-            StoryPostOutcome::Posting {
-                request,
-                story_id: id,
-            } if *id == story_id => Some(*request),
-            _ => None,
-        })
-    }
-
-    pub fn clear(&mut self) {
-        self.by_request.clear();
-    }
-}
-
 /// The `canPostStory` answers by the call they answer, so a late answer to
 /// an earlier check never hides the answer the composer waits for.
 #[derive(Debug, Clone, Default)]
@@ -90,12 +24,11 @@ impl StoryChecks {
 }
 
 /// Phase 9.3: the composer's server-side state — the `canPostStory`
-/// answers (checked before every post) and the `postStory` outcomes. The
-/// "Post as" list is `StoriesState::post_as`.
+/// answers (checked before every post). The posts themselves are
+/// `StoriesState::uploads`; the "Post as" list is `StoriesState::post_as`.
 #[derive(Debug, Clone, Default)]
 pub struct StoryPostState {
     pub check: StoryChecks,
-    pub outcomes: StoryPostOutcomes,
 }
 
 /// Phase 9.5: honest pending/failed states for `editStory` /

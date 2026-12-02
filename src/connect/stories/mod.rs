@@ -1,7 +1,7 @@
 //! Connect driver: stories.
 use super::*;
 use crate::ids::{ChatId, RequestId};
-use crate::state::RequestPurpose;
+use crate::state::{RequestPurpose, UploadId, UploadStage};
 use crate::state::{ActiveGroupCall, LiveStoryJoinIntent};
 use crate::story_composer::{StoryMediaKind, StoryPrivacy};
 use crate::story_page::story_page_op_label;

@@ -199,12 +199,14 @@ mod sticker_gif_types;
 mod sticker_paging;
 mod story_insights;
 mod story_types;
+mod story_uploads;
 mod thread_types;
 mod topic_window;
 mod updates_sync;
 mod web_app_types;
 
 pub use account_notices::*;
+pub use story_uploads::{StoryUpload, StoryUploads, UploadId, UploadStage};
 pub use acks::{Answer, RequestAcks};
 pub use bot_stop::BotStopStage;
 pub use call_progress::{CallProgress, CallReady};
