@@ -271,3 +271,42 @@ fn layout_and_glass_say_fruit_manages_them(cx: &mut TestAppContext) {
     click(vcx, "appearance-glass-switch");
     assert_eq!(QuillApp::load_appearance().material, Material::Solid);
 }
+
+/// The Flare strength slider's entity, as the section built it.
+fn strength_slider(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+) -> Entity<gpui_kit::component::slider::SliderState> {
+    app.read_with(vcx, |app, _| {
+        app.preferences
+            .fruit_controls
+            .sliders
+            .as_ref()
+            .and_then(|sliders| {
+                sliders
+                    .dials
+                    .iter()
+                    .find(|(dial, _)| *dial == super::controls::FruitDial::Strength)
+                    .map(|(_, slider)| slider.clone())
+            })
+            .expect("strength slider")
+    })
+}
+
+#[gpui_kit::test]
+fn a_slider_step_saves_and_keeps_the_slider(cx: &mut TestAppContext) {
+    use gpui_kit::component::slider::{SliderEvent, SliderValue};
+    let _prefs = own_appearance_prefs("quill-fruit-slider");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    let before = strength_slider(&app, vcx);
+    for pct in [105., 110.] {
+        before.update(vcx, |_, cx| cx.emit(SliderEvent::Release(SliderValue::Single(pct))));
+        frames(vcx);
+        assert_eq!(QuillApp::load_appearance().fruit.flare_pct, pct as u16);
+        // The same slider, so keyboard focus stays on it between steps.
+        assert_eq!(strength_slider(&app, vcx).entity_id(), before.entity_id());
+    }
+}
