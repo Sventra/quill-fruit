@@ -106,9 +106,15 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         assert_eq!(load(&root), SavedPrivacy::default());
         assert!(!saved(&root));
-        save(&root, &SavedPrivacy::new(StoryPrivacy::SelectedUsers, &[7, 9]));
+        save(
+            &root,
+            &SavedPrivacy::new(StoryPrivacy::SelectedUsers, &[7, 9]),
+        );
         let back = load(&root);
-        assert_eq!(StoryPrivacy::from(back.privacy), StoryPrivacy::SelectedUsers);
+        assert_eq!(
+            StoryPrivacy::from(back.privacy),
+            StoryPrivacy::SelectedUsers
+        );
         assert_eq!(back.user_ids, vec![7, 9]);
         forget(&root);
         crate::settings::flush_deferred_writes();

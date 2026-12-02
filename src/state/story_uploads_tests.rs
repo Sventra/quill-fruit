@@ -10,7 +10,11 @@ fn stage(uploads: &StoryUploads, id: UploadId) -> Option<UploadStage> {
 #[test]
 fn a_post_uploads_and_finishes_as_its_own_story() {
     let mut uploads = StoryUploads::default();
-    let id = uploads.begin(ME, json!({"@type": "postStory", "@extra": "5"}), RequestId(5));
+    let id = uploads.begin(
+        ME,
+        json!({"@type": "postStory", "@extra": "5"}),
+        RequestId(5),
+    );
     assert_eq!(
         uploads.get(id).map(|upload| upload.post.clone()),
         Some(json!({"@type": "postStory"})),
@@ -18,6 +22,10 @@ fn a_post_uploads_and_finishes_as_its_own_story() {
     );
     assert!(uploads.posting());
     assert!(!uploads.get(id).is_some_and(StoryUpload::can_stop));
+
+    uploads.set_draft(RequestId(4), 9);
+    uploads.set_draft(RequestId(5), 8);
+    assert_eq!(uploads.get(id).and_then(|upload| upload.draft), Some(8));
 
     uploads.made(RequestId(5), -3);
     assert_eq!(
@@ -34,7 +42,10 @@ fn a_post_uploads_and_finishes_as_its_own_story() {
     assert!(uploads.posting());
 
     uploads.succeeded(ME, -3, 40);
-    assert_eq!(stage(&uploads, id), Some(UploadStage::Posted { story_id: 40 }));
+    assert_eq!(
+        stage(&uploads, id),
+        Some(UploadStage::Posted { story_id: 40 })
+    );
     assert!(!uploads.posting());
     uploads.remove(id);
     assert!(uploads.list().is_empty());

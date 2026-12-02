@@ -361,7 +361,9 @@ impl<S: JsonSender> ConnectDriver<S> {
             return Err(ConnectSendError::InvalidRequest);
         }
         let (poster, mut json) = (upload.poster, upload.post.clone());
-        let extra = self.session.request(RequestPurpose::PostStory, Some(poster));
+        let extra = self
+            .session
+            .request(RequestPurpose::PostStory, Some(poster));
         if let Some(object) = json.as_object_mut() {
             object.insert("@extra".into(), serde_json::json!(extra.as_extra()));
         }

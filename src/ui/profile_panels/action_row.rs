@@ -162,6 +162,7 @@ impl QuillApp {
                 .chat
                 .is_some_and(|id| session.is_some_and(|s| s.chat_owner_or_admin(id))),
             has_menu,
+            can_add_story: target.chat.is_some_and(|chat| self.can_post_story_to(chat)),
         }
     }
 
@@ -231,6 +232,34 @@ impl QuillApp {
                 },
             ),
             ProfileTile::Mute => self.profile_mute_tile(chat, cx),
+            ProfileTile::AddStory => {
+                let Some(chat_id) = chat else {
+                    return div().into_any_element();
+                };
+                // tdesktop `setupStoryDrop`: a photo or video dropped on
+                // it opens the new story with it.
+                div()
+                    .id("info-panel-add-story-drop")
+                    .w_full()
+                    .rounded_lg()
+                    .drag_over::<ExternalPaths>(|style, _, _, _| style.opacity(0.7))
+                    .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                        this.dismiss_profile_modal();
+                        let paths = paths.paths().to_vec();
+                        this.start_new_story(chat_id, Some(paths), window, cx);
+                    }))
+                    .child(click_tile(
+                        "info-panel-add-story",
+                        IconName::CirclePlus,
+                        tr(keys::STORY_ADD_BUTTON),
+                        cx,
+                        move |this, window, cx| {
+                            this.dismiss_profile_modal();
+                            this.start_new_story(chat_id, None, window, cx);
+                        },
+                    ))
+                    .into_any_element()
+            }
             ProfileTile::Call => self.profile_call_tile(user, cx),
             ProfileTile::Discuss => click_tile(
                 "info-panel-discuss",

@@ -668,6 +668,11 @@ A weekly `telegram-update-watch` scheduled job keeps this checklist current with
 - [x] Privacy selector: Everyone / Contacts / Close friends / Selected users (`storyPrivacySettings*`, td_api.tl:8928-8937) <!-- parity:stories-post-privacy -->
 - [x] Formatted caption with entities on post <!-- parity:stories-post-caption -->
 - [x] Add story areas (link + suggested-reaction stickers) on own post (`inputStoryAreas`, td_api.tl:6619; composer text inputs, DECISIONS.md 9.4) <!-- parity:stories-post-areas -->
+- [ ] Story drafts: closing a changed story offers Save Draft (Keep Draft) or Discard (Delete Draft); a poster's drafts are offered before a new story; delete asks first; 50 drafts kept for 7 days, removed on log-out <!-- parity:stories-post-drafts -->
+- [ ] Story uploads in the strip: a turning progress ring, a hover cancel and "Stop uploading" (both ask first), Try Again and Remove for a failed post, and the arc folding into the poster's ring once live <!-- parity:stories-post-upload-ring -->
+- [ ] Own stories first in the strip ("My Story" place, "+" badge); Add Story beside the search field while the strip is empty, with Hide and "Return Story button" <!-- parity:stories-post-entry-points -->
+- [ ] Add Story on a channel's profile; a photo or video dropped on the own avatar, the search button or the profile button opens a new story <!-- parity:stories-post-channel-and-drop -->
+- [ ] A new story starts with the privacy chosen last time <!-- parity:stories-post-remembered-privacy -->
 - [x] Active period / expiry selection (6h / 12h / 24h / 48h per `postStory` active_period comment, td_api.tl:13715) <!-- parity:stories-post-expiry -->
 - [x] "Post to chat page" toggle (`postStory` is_posted_to_chat_page, td_api.tl:13715) <!-- parity:stories-post-to-chat-page -->
 - [x] "Protect content" (no forwarding) toggle (`postStory` protect_content, td_api.tl:13715) <!-- parity:stories-post-protect -->

@@ -16,7 +16,27 @@ fn tiles(kind: K) -> TileFacts {
         can_gift: false,
         owner_or_admin: false,
         has_menu: true,
+        can_add_story: false,
     }
+}
+
+/// tdesktop's `canAddStory`: a joined channel the user may post to gets
+/// Add Story right after Mute, and it counts towards the three.
+#[test]
+fn a_channel_admin_gets_add_story_after_mute() {
+    let f = TileFacts {
+        can_add_story: true,
+        can_manage: true,
+        owner_or_admin: true,
+        video_chat: true,
+        ..tiles(K::Channel)
+    };
+    assert_eq!(profile_tiles(&f), [Mute, AddStory, Manage, More]);
+    let group = TileFacts {
+        can_add_story: true,
+        ..tiles(K::Megagroup)
+    };
+    assert!(!profile_tiles(&group).contains(&AddStory));
 }
 
 const USER: K = K::User { is_bot: false };

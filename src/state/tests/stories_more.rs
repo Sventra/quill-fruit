@@ -3,7 +3,11 @@ use super::common::*;
 use super::*;
 
 fn upload_stage(session: &Session, id: UploadId) -> Option<UploadStage> {
-    session.stories.uploads.get(id).map(|upload| upload.stage.clone())
+    session
+        .stories
+        .uploads
+        .get(id)
+        .map(|upload| upload.stage.clone())
 }
 
 #[test]

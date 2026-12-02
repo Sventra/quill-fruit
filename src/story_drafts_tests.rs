@@ -11,10 +11,8 @@ impl Drop for Dir {
 }
 
 fn dir(name: &str) -> Dir {
-    let path = std::env::temp_dir().join(format!(
-        "quill-story-drafts-{name}-{}",
-        std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("quill-story-drafts-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     Dir(path)
@@ -62,7 +60,7 @@ fn a_saved_draft_keeps_its_own_copy_and_reads_back() {
     crate::settings::flush_deferred_writes();
     let (read, expired) = StoryDrafts::load(folder, NOW + 60);
     assert!(expired.is_empty());
-    assert_eq!(read.list(), &[draft.clone()]);
+    assert_eq!(read.list(), std::slice::from_ref(&draft));
     assert_eq!(std::fs::read(read.media_path(&draft)).unwrap(), b"photo");
 }
 
@@ -85,7 +83,10 @@ fn keeping_a_draft_replaces_it_in_place() {
     assert_eq!(pending.draft.id, id);
     assert_eq!(pending.draft.date, NOW);
     assert!(drafts.commit(pending.draft).is_empty());
-    assert_eq!(drafts.list().first().map(|d| d.caption.as_str()), Some("one, edited"));
+    assert_eq!(
+        drafts.list().first().map(|d| d.caption.as_str()),
+        Some("one, edited")
+    );
     assert_eq!(drafts.list().len(), 2);
 
     // New media replaces the copy, and the old copy is dropped.
@@ -132,7 +133,10 @@ fn a_scene_keeps_its_files_in_order() {
     fewer.replaces = Some(id);
     fewer.scene_files = paths.iter().take(1).cloned().collect();
     let pending = drafts.prepare(fewer, NOW, 5);
-    assert_eq!(drafts.commit(pending.draft), paths.iter().skip(1).cloned().collect::<Vec<_>>());
+    assert_eq!(
+        drafts.commit(pending.draft),
+        paths.iter().skip(1).cloned().collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -149,7 +153,10 @@ fn a_week_old_draft_expires_and_the_list_is_capped() {
     // The oldest two went, with their copies.
     assert!(drafts.find(1000).is_none() && drafts.find(1001).is_none());
     assert!(!folder.join("1000_1000.jpg").exists());
-    assert_eq!(drafts.list().first().map(|d| d.id), Some(1000 + MAX_DRAFTS as u64 + 1));
+    assert_eq!(
+        drafts.list().first().map(|d| d.id),
+        Some(1000 + MAX_DRAFTS as u64 + 1)
+    );
 
     crate::settings::flush_deferred_writes();
     let (read, expired) = StoryDrafts::load(folder, NOW + LIFE_SECONDS + 1);

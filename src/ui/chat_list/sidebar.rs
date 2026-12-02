@@ -161,6 +161,7 @@ impl QuillApp {
             None
         } else {
             self.story_compact_stack(cx)
+                .or_else(|| self.add_story_search_button(cx))
         };
         list = list.child(self.sidebar_search_field(story_stack, cx));
         if self.search_is_open() {

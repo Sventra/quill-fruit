@@ -95,6 +95,11 @@ pub struct ChatPrefs {
     /// file written before the switch existed reads as off.
     #[serde(default)]
     pub message_widgets: crate::message_widget::Permission,
+    /// The Add Story button beside the search field was hidden from its
+    /// menu (tdesktop `dialogs-add-story-hidden`); the own story menu
+    /// brings it back.
+    #[serde(default)]
+    pub add_story_button_hidden: bool,
 }
 
 impl Default for ChatPrefs {
@@ -112,6 +117,7 @@ impl Default for ChatPrefs {
             disable_sharing_box_shown: 0,
             rich_paste_toast_hidden: false,
             message_widgets: crate::message_widget::Permission::Off,
+            add_story_button_hidden: false,
         }
     }
 }

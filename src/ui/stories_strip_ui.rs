@@ -37,6 +37,9 @@ pub(super) struct StoryTile {
     pub ring: Option<StoryRing>,
     /// tdesktop `toOpen`; `None` for a poster with no active story.
     pub open_story: Option<i32>,
+    /// The user's own stories (or the "My Story" placeholder): first in
+    /// the strip, with the "+" badge.
+    pub own: bool,
 }
 
 /// Cache key for the tile list: rebuilt only when the session changed.
@@ -77,32 +80,53 @@ impl QuillApp {
         }
         self.stories.strip.tiles_key = key;
         let roots = self.media_display_roots();
-        let tiles: Vec<StoryTile> = self
-            .session()
-            .map(|s| {
-                s.ordered_story_tray()
-                    .into_iter()
-                    .map(|entry| StoryTile {
-                        chat_id: entry.chat_id,
-                        title: s
-                            .chats
-                            .get(&entry.chat_id)
-                            .map(|chat| chat.title.clone())
-                            .unwrap_or_else(|| {
-                                tr_with(
-                                    keys::Q_MEDIA_CHAT_2,
-                                    &[("chat_id", &entry.chat_id.to_string())],
-                                )
-                            }),
-                        photo: s
-                            .chat_photo_path(ChatId(entry.chat_id))
-                            .and_then(|path| sandboxed_display_path(path, &roots)),
-                        ring: StoryRing::from_active(entry),
-                        open_story: story_to_open(entry),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let Some(session) = self.session() else {
+            self.stories.strip.tiles = Vec::new();
+            return;
+        };
+        let me = session.my_user_id;
+        let tile = |chat_id: i64, own: bool| {
+            let entry = session.stories.tray.get(&chat_id);
+            StoryTile {
+                chat_id,
+                title: if own {
+                    tr(keys::STORY_MY_STORY).to_string()
+                } else {
+                    session
+                        .chats
+                        .get(&chat_id)
+                        .map(|chat| chat.title.clone())
+                        .unwrap_or_else(|| {
+                            tr_with(keys::Q_MEDIA_CHAT_2, &[("chat_id", &chat_id.to_string())])
+                        })
+                },
+                photo: if own {
+                    session.user_photo_path(chat_id)
+                } else {
+                    session.chat_photo_path(ChatId(chat_id))
+                }
+                .and_then(|path| sandboxed_display_path(path, &roots)),
+                ring: entry.and_then(StoryRing::from_active),
+                open_story: entry.and_then(story_to_open),
+                own,
+            }
+        };
+        let mut tiles: Vec<StoryTile> = session
+            .ordered_story_tray()
+            .into_iter()
+            .filter(|entry| Some(entry.chat_id) != me)
+            .map(|entry| tile(entry.chat_id, false))
+            .collect();
+        // tdesktop `placeMyStoryFirst`: the user's own come first, and a
+        // strip with others' stories keeps a "My Story" place to post from.
+        let mine = me.filter(|me| {
+            session.stories.tray.get(me).is_some_and(|entry| {
+                entry.list == Some(quill::telegram::envelope::StoryListView::Main)
+            }) || !tiles.is_empty()
+        });
+        if let Some(me) = mine {
+            tiles.insert(0, tile(me, true));
+        }
         self.stories.strip.tiles = tiles;
     }
 
@@ -121,13 +145,15 @@ impl QuillApp {
     /// avatars with names (`dialogsStoriesFull`). The "+" tile that opens
     /// the story composer comes first.
     pub(super) fn story_strip_element(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if self.settle_story_uploads(cx) {
+            self.request_animation_tick(60, cx);
+        }
         let width = self.story_strip_width();
-        let count = self.stories.strip.tiles.len() + 1;
+        let count = self.stories.strip.tiles.len();
         let max = metrics::max_scroll(width, count);
         self.stories.strip.scroll = self.stories.strip.scroll.clamp(0., max);
         let scroll = self.stories.strip.scroll;
         let (first, pitch) = metrics::expanded_layout(width, count);
-        let primary = cx.theme().primary;
         let muted = cx.theme().muted_foreground;
         let name = |label: String| {
             div()
@@ -173,51 +199,32 @@ impl QuillApp {
                     this.stories.strip.axis.end();
                 }
             }));
-        if visible(0) {
-            strip = strip.child(
-                cell(0)
-                    .id("story-tray-add")
-                    .role(gpui_kit::Role::Button)
-                    .aria_label(tr(keys::Q_MEDIA_CREATE_STORY))
-                    .tab_index(0)
-                    .pressable(cx.theme())
-                    .child(
-                        div()
-                            .size(px(metrics::FULL_PHOTO))
-                            .rounded_full()
-                            .border_2()
-                            .border_color(primary)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_xl()
-                            .text_color(primary)
-                            .child("+"),
-                    )
-                    .child(name(tr(keys::Q_MEDIA_NEW_STORY).to_string()))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_story_composer(window, cx);
-                    })),
-            );
-        }
-        for (i, tile) in self.stories.strip.tiles.iter().enumerate() {
-            let index = i + 1;
+        let tiles = self.stories.strip.tiles.clone();
+        for (index, tile) in tiles.iter().enumerate() {
             if !visible(index) {
                 continue;
             }
             let chat_id = tile.chat_id;
             let open_story = tile.open_story;
+            let own = tile.own;
             let title = tile.title.clone();
-            let avatar = match tile.ring {
-                Some(ring) => super::story_ring::with_story_ring(
-                    |size| chat_avatar(&title, tile.photo.as_deref(), size).into_any_element(),
-                    ring,
+            let photo = tile.photo.clone();
+            let face =
+                move |size: f32| chat_avatar(&title, photo.as_deref(), size).into_any_element();
+            let avatar = match (self.upload_ring_of(ChatId(chat_id)), tile.ring) {
+                (Some(frame), _) => super::story_ring::with_upload_ring(
+                    face,
+                    frame,
                     metrics::FULL_PHOTO,
-                    muted,
+                    cx.theme().danger,
                 ),
-                None => chat_avatar(&title, tile.photo.as_deref(), metrics::FULL_PHOTO)
-                    .into_any_element(),
+                (None, Some(ring)) => {
+                    super::story_ring::with_story_ring(face, ring, metrics::FULL_PHOTO, muted)
+                }
+                (None, None) => face(metrics::FULL_PHOTO),
             };
+            let avatar = self.story_tile_avatar(chat_id, own, avatar, cx);
+            let title = tile.title.clone();
             strip = strip.child(
                 cell(index)
                     .id(("story-tray-item", chat_id as u64))
@@ -230,21 +237,27 @@ impl QuillApp {
                     .pressable(cx.theme())
                     .child(avatar)
                     .child(name(title))
+                    .when(own, |this| {
+                        this.drag_over::<ExternalPaths>(|style, _, _, _| style.opacity(0.7))
+                            .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                                let paths = paths.paths().to_vec();
+                                this.start_new_story(ChatId(chat_id), Some(paths), window, cx);
+                            }))
+                    })
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                             this.open_story_menu(chat_id, event.position, cx);
                         }),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(story) = open_story {
-                            this.open_story_viewer(
-                                ChatId(chat_id),
-                                story,
-                                StoryOpenScope::Tray,
-                                cx,
-                            );
+                    .on_click(cx.listener(move |this, _, window, cx| match open_story {
+                        Some(story) => {
+                            this.open_story_viewer(ChatId(chat_id), story, StoryOpenScope::Tray, cx)
                         }
+                        // tdesktop `canAddFirstStory`: your own place with
+                        // no story posts one.
+                        None if own => this.start_new_story(ChatId(chat_id), None, window, cx),
+                        None => {}
                     })),
             );
         }

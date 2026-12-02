@@ -349,7 +349,6 @@
 "qll_media_cover" = "Cover";
 "qll_media_create" = "Create";
 "qll_media_create_album" = "Create album";
-"qll_media_create_story" = "Create story";
 "qll_media_create_story_album" = "create story album";
 "qll_media_created_will_manage_this_bot" = "{name} created! {manager} will manage this bot for you.";
 "qll_media_creating" = "Creating…";
@@ -488,7 +487,6 @@
 "qll_media_new_poll_option" = "New poll option";
 "qll_media_new_quiz" = "New quiz";
 "qll_media_new_sticker" = "New Sticker";
-"qll_media_new_story" = "New story";
 "qll_media_new_story_album_name" = "New story album name";
 "qll_media_next" = "Next story";
 "qll_media_no_apps_match" = "No apps match “{trim}”.";
@@ -561,10 +559,7 @@
 "qll_media_polls_are_restricted_in_this" = "Polls are restricted in this chat";
 "qll_media_polls_need_a_live_connection" = "Polls need a live connection (demo)";
 "qll_media_post_as" = "Post as";
-"qll_media_post_story" = "Post story";
 "qll_media_post_to_chat_page_keep" = "Post to chat page (keep accessible after expiry)";
-"qll_media_posted_it_will_appear_in" = "✓ Posted — it will appear in your story tray";
-"qll_media_posting" = "Posting…";
 "qll_media_still_posting_story" = "The story is still going out. It stays open until that finishes.";
 "qll_media_posting_to_profile" = "Posting to profile…";
 "qll_media_premium" = "Premium";
@@ -654,7 +649,6 @@
 "qll_media_select_an_option_to_see" = "Select an option to see its voters.";
 "qll_media_send" = "Send";
 "qll_media_send_sticker" = "Send {emoji} sticker";
-"qll_media_sending" = "Sending…";
 "qll_media_sending_checklist" = "Sending checklist…";
 "qll_media_sending_poll" = "Sending poll…";
 "qll_media_sent_to_the_bot" = "Sent to the bot.";

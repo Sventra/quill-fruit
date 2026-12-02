@@ -346,6 +346,9 @@ pub(crate) struct StoryUi {
     /// inputs.
     pub(super) composer_link: Entity<TextareaState>,
     pub(super) composer_reaction: Entity<TextareaState>,
+    /// The drafts, the posting boxes and the strip's upload rings
+    /// (`story_posting.rs`).
+    pub(super) posting: super::story_posting::StoryPosting,
     pub(super) privacy_user_search: Entity<TextareaState>,
     /// B14: the current video story's clip: waiting for it, its player
     /// (`Purpose::Story`, drawn by `video_frame` in the story frame), or
@@ -548,6 +551,7 @@ impl StoryUi {
             composer_user_search: story_composer_user_search,
             composer_link: story_composer_link,
             composer_reaction: story_composer_reaction,
+            posting: Default::default(),
             privacy_user_search: story_privacy_user_search,
             video: Default::default(),
             muted: false,

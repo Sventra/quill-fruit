@@ -47,6 +47,9 @@ pub struct StoryUpload {
     /// it again unchanged.
     pub post: Value,
     pub stage: UploadStage,
+    /// The local draft it was posted from: the strip deletes it once the
+    /// story is live (tdesktop `StoryUpload::draftId`).
+    pub draft: Option<u64>,
 }
 
 impl StoryUpload {
@@ -105,7 +108,10 @@ impl StoryUploads {
 
     /// The newest post to `poster`: the one its avatar shows.
     pub fn latest_for(&self, poster: ChatId) -> Option<&StoryUpload> {
-        self.list.iter().rev().find(|upload| upload.poster == poster)
+        self.list
+            .iter()
+            .rev()
+            .find(|upload| upload.poster == poster)
     }
 
     /// The newest post to `poster` that is still going.
@@ -131,8 +137,20 @@ impl StoryUploads {
             poster,
             post: without_extra(post),
             stage: UploadStage::Sending { request },
+            draft: None,
         });
         id
+    }
+
+    /// The post that `postStory` (`request`) sent came from draft `draft`.
+    pub fn set_draft(&mut self, request: RequestId, draft: u64) {
+        if let Some(upload) = self
+            .list
+            .iter_mut()
+            .find(|upload| upload.post_request() == Some(request))
+        {
+            upload.draft = Some(draft);
+        }
     }
 
     /// Try Again sent the post `id` again as `request`.
@@ -253,9 +271,9 @@ impl StoryUploads {
     }
 
     fn uploading_mut(&mut self, poster: ChatId, story_id: i32) -> Option<&mut StoryUpload> {
-        self.list.iter_mut().find(|upload| {
-            upload.poster == poster && upload.uploading_story() == Some(story_id)
-        })
+        self.list
+            .iter_mut()
+            .find(|upload| upload.poster == poster && upload.uploading_story() == Some(story_id))
     }
 }
 

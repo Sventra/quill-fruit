@@ -75,7 +75,9 @@ impl Session {
                 // poster's tray entry. The UI closes the viewer when its
                 // current story disappears from the cache. A post being
                 // uploaded as it was stopped.
-                self.stories.uploads.deleted(ChatId(poster_chat_id), story_id);
+                self.stories
+                    .uploads
+                    .deleted(ChatId(poster_chat_id), story_id);
                 self.stories.stories.remove(&(poster_chat_id, story_id));
                 let empty = if let Some(tray) = self.stories.tray.get_mut(&poster_chat_id) {
                     tray.stories.retain(|info| info.story_id != story_id);

@@ -318,7 +318,10 @@ impl StoryDrafts {
             .into_iter()
             .partition(|draft| draft.date != 0 && draft.date + LIFE_SECONDS < now);
         self.list = kept;
-        expired.iter().flat_map(|draft| self.files_of(draft)).collect()
+        expired
+            .iter()
+            .flat_map(|draft| self.files_of(draft))
+            .collect()
     }
 
     /// Queue the index for writing (the settings writer, off this thread).
@@ -360,7 +363,13 @@ pub fn store_media(save: &PendingSave) -> std::io::Result<()> {
         if let Err(err) = copied {
             let _ = std::fs::remove_file(&temp);
             // A save that fails leaves nothing behind.
-            delete_files(&save.copies.iter().map(|(_, t)| t.clone()).collect::<Vec<_>>());
+            delete_files(
+                &save
+                    .copies
+                    .iter()
+                    .map(|(_, t)| t.clone())
+                    .collect::<Vec<_>>(),
+            );
             return Err(err);
         }
     }

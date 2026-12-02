@@ -206,7 +206,6 @@ mod updates_sync;
 mod web_app_types;
 
 pub use account_notices::*;
-pub use story_uploads::{StoryUpload, StoryUploads, UploadId, UploadStage};
 pub use acks::{Answer, RequestAcks};
 pub use bot_stop::BotStopStage;
 pub use call_progress::{CallProgress, CallReady};
@@ -300,6 +299,7 @@ pub use sticker_gif_types::*;
 pub use sticker_paging::*;
 pub use story_insights::*;
 pub use story_types::*;
+pub use story_uploads::{StoryUpload, StoryUploads, UploadId, UploadStage};
 pub use submit::{Submit, SubmitView};
 pub use supergroup_facts::*;
 pub use thread_types::*;
