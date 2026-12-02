@@ -310,3 +310,29 @@ fn a_slider_step_saves_and_keeps_the_slider(cx: &mut TestAppContext) {
         assert_eq!(strength_slider(&app, vcx).entity_id(), before.entity_id());
     }
 }
+
+#[gpui_kit::test]
+fn choosing_a_theme_under_fruit_keeps_the_schedule(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-theme-choice");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    // A night schedule around now: the chooser would see a day theme picked
+    // at night and turn the schedule off.
+    let now = quill::settings::local_minutes_since_midnight();
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.auto_night = AutoNight::Scheduled;
+            a.night_start_minutes = (now + 1440 - 120) % 1440;
+            a.night_end_minutes = (now + 120) % 1440;
+        });
+    });
+    set_fruit(&app, vcx, true);
+    app.update(vcx, |app, cx| {
+        app.choose_app_theme(ThemeId::Builtin(BuiltinTheme::Day), false, cx)
+    });
+    frames(vcx);
+    let stored = QuillApp::load_appearance();
+    assert_eq!(stored.auto_night, AutoNight::Scheduled);
+    assert_eq!(stored.day_theme, ThemeId::Builtin(BuiltinTheme::Day));
+    assert!(is_dark(vcx));
+}
