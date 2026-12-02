@@ -400,8 +400,11 @@ impl QuillApp {
     /// tdesktop's "Disable" answer to its auto-night warning does.
     pub(crate) fn choose_app_theme(&mut self, id: ThemeId, night: bool, cx: &mut Context<Self>) {
         use quill::settings::AutoNight;
-        let auto_disagrees =
-            self.appearance.auto_night != AutoNight::Off && self.night_mode_now(cx) != night;
+        // While Fruit design forces night the schedule is managed, not
+        // contradicted: the choice is stored for when Fruit goes off.
+        let auto_disagrees = !quill::fruit::forces_night(self.fruit_look())
+            && self.appearance.auto_night != AutoNight::Off
+            && self.night_mode_now(cx) != night;
         if auto_disagrees {
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_AUTO_NIGHT_MODE_IS_OFF)));
         }
