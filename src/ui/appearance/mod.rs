@@ -162,6 +162,7 @@ impl QuillApp {
         self.sync_omarchy_watch(cx);
         crate::ui::reduce_motion_probe::apply(cx);
         self.sync_fruit_ink();
+        self.probe_fruit_gpu(cx);
         super::chat_theme::set_bubble_alpha(match fruit {
             quill::fruit::FruitLook::On(spec) => quill::fruit::flare::bubble_alpha(
                 &spec,

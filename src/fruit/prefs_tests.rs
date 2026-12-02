@@ -173,3 +173,22 @@ fn motion_defaults_by_gpu_until_chosen() {
     };
     assert_eq!(chosen.motion_for(true), FruitMotion::Lively);
 }
+
+#[test]
+fn integrated_gpus_are_told_from_their_names() {
+    for name in [
+        "Intel(R) UHD Graphics 620",
+        "Intel(R) Iris(R) Xe Graphics",
+        "AMD Radeon(TM) Graphics",
+        "Apple M2",
+    ] {
+        assert!(is_integrated_gpu(name), "{name}");
+    }
+    for name in [
+        "NVIDIA GeForce RTX 4070",
+        "AMD Radeon RX 7800 XT",
+        "Intel(R) Arc(TM) A770 Graphics",
+    ] {
+        assert!(!is_integrated_gpu(name), "{name}");
+    }
+}

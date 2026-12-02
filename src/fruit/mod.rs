@@ -9,6 +9,7 @@ pub mod flare;
 pub mod prefs;
 pub mod resolve;
 
+pub use prefs::is_integrated_gpu;
 pub use prefs::{
     FruitGlass, FruitLayout, FruitMotion, FruitPalette, FruitPrefs, GlowFrom, PRESETS, TextOnGlass,
 };

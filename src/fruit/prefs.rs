@@ -270,6 +270,39 @@ impl FruitPrefs {
     }
 }
 
+/// Whether a GPU, by the name its driver reports, shares memory with the
+/// CPU (Intel's, AMD's APUs, Apple's): Fruit's motion starts Off there.
+pub fn is_integrated_gpu(device_name: &str) -> bool {
+    let name = device_name.to_ascii_lowercase();
+    let discrete = [
+        "geforce",
+        "rtx",
+        "gtx",
+        "quadro",
+        "radeon rx",
+        "radeon pro",
+        "arc(tm)",
+        "arc a",
+        "arc b",
+    ];
+    if discrete.iter().any(|mark| name.contains(mark)) {
+        return false;
+    }
+    [
+        "intel",
+        "uhd",
+        "iris",
+        "radeon(tm) graphics",
+        "radeon graphics",
+        "vega",
+        "apple",
+        "adreno",
+        "mali",
+    ]
+    .iter()
+    .any(|mark| name.contains(mark))
+}
+
 #[cfg(test)]
 #[path = "prefs_tests.rs"]
 mod tests;

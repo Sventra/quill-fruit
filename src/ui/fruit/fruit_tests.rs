@@ -473,3 +473,30 @@ fn fruit_titles_the_list_and_rounds_the_bubbles(cx: &mut TestAppContext) {
     assert!(vcx.debug_bounds("fruit-large-title").is_none());
     assert_eq!(super::bubble_radius(), None);
 }
+
+#[gpui_kit::test]
+fn every_look_option_has_its_row(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-options");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    for row in [
+        "fruit-layout",
+        "fruit-glass",
+        "fruit-text",
+        "fruit-keep-readable",
+        "fruit-motion",
+        "fruit-bubbles",
+    ] {
+        assert!(vcx.debug_bounds(row).is_some(), "{row}");
+    }
+    assert!(vcx.debug_bounds("fruit-match-glass").is_none());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.layout = quill::fruit::FruitLayout::Paned);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-match-glass").is_some());
+    click(vcx, "fruit-match-glass");
+    assert!(QuillApp::load_appearance().fruit.match_glass);
+}

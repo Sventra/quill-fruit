@@ -68,6 +68,7 @@ fn dial_text(dial: FruitDial) -> (Key, &'static str) {
     match dial {
         FruitDial::Strength => (keys::Q_PREFS_FRUIT_STRENGTH, "fruit-flare"),
         FruitDial::Grain => (keys::Q_PREFS_FRUIT_GRAIN, "fruit-grain"),
+        FruitDial::Bubbles => (keys::Q_PREFS_FRUIT_BUBBLES, "fruit-bubbles"),
     }
 }
 
@@ -117,6 +118,7 @@ impl QuillApp {
                 .child(self.fruit_colors(&fruit, cx))
                 .child(self.fruit_dials(cx))
                 .child(self.fruit_glow(&fruit, cx))
+                .child(self.fruit_options(cx))
         });
         let section = div()
             .flex()

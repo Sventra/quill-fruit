@@ -7,6 +7,7 @@
 mod chrome;
 pub(in crate::ui) mod controls;
 mod demo;
+mod options;
 mod pane;
 mod settings_section;
 
@@ -34,12 +35,40 @@ pub(in crate::ui) fn bubble_radius() -> Option<gpui_kit::Pixels> {
     BUBBLE_RADIUS.with(std::cell::Cell::get).map(gpui_kit::px)
 }
 
+thread_local! {
+    /// Whether the GPU is integrated, once a window has said.
+    static INTEGRATED_GPU: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 /// The ink cards draw their text in, if Fruit sets one.
 pub(in crate::ui) fn card_ink() -> Option<gpui_kit::Hsla> {
     CARD_INK.with(std::cell::Cell::get)
 }
 
 impl QuillApp {
+    /// Whether this machine's GPU is integrated (false until a window has
+    /// reported its GPU).
+    pub(in crate::ui) fn fruit_integrated_gpu(&self) -> bool {
+        INTEGRATED_GPU.with(std::cell::Cell::get).unwrap_or(false)
+    }
+
+    /// Ask the open windows for the GPU's name, once.
+    pub(in crate::ui) fn probe_fruit_gpu(&self, cx: &mut gpui_kit::App) {
+        if INTEGRATED_GPU.with(std::cell::Cell::get).is_some() {
+            return;
+        }
+        let found = cx.windows().into_iter().find_map(|handle| {
+            handle
+                .update(cx, |_, window, _| window.gpu_specs())
+                .ok()
+                .flatten()
+                .map(|specs| quill::fruit::is_integrated_gpu(&specs.device_name))
+        });
+        if let Some(integrated) = found {
+            INTEGRATED_GPU.with(|cell| cell.set(Some(integrated)));
+        }
+    }
+
     /// Fruit's text on glass, from the prefs (`apply_appearance`).
     pub(in crate::ui) fn sync_fruit_ink(&self) {
         let ink = match self.fruit_look() {
