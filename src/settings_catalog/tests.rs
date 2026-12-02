@@ -235,3 +235,14 @@ fn highlight_keeps_a_run_inside_one_word() {
     let m = super::fuzzy::subsequence("notif", "Show notifications from").expect("match");
     assert_eq!(m.positions, vec![5, 6, 7, 8, 9]);
 }
+
+#[test]
+fn fruit_design_is_found_by_its_words() {
+    for query in ["fruit", "flare", "grain"] {
+        assert!(
+            top(query).contains(&"appearance.fruit_design"),
+            "{query}: {:?}",
+            top(query)
+        );
+    }
+}

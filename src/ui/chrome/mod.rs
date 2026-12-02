@@ -94,7 +94,7 @@ impl QuillApp {
     /// The look of the window whose state is in place.
     pub(in crate::ui) fn look(&self) -> Look {
         look_for(
-            self.appearance.layout,
+            quill::fruit::layout(self.appearance.layout, self.fruit_look()),
             LayoutStyle::demo_override(),
             f32::from(self.slices.window.width.get()),
         )

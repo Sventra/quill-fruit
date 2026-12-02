@@ -120,9 +120,11 @@ impl QuillApp {
         self.sync_night_clock(cx);
         self.apply_title_bar_height(cx);
         let hc = self.appearance.theme == ThemeChoice::HighContrast;
+        let fruit = self.fruit_look();
         // The day or night theme (tdesktop keeps one of each and switches
-        // with night mode); high contrast keeps its own palette.
-        let night = hc || self.night_mode_now(cx);
+        // with night mode); high contrast keeps its own palette. Fruit
+        // design is dark only.
+        let night = hc || quill::fruit::forces_night(fruit) || self.night_mode_now(cx);
         let (theme_id, palette) = self.resolve_app_theme(night, cx);
         // Quill Light and Quill Dark (and high contrast) are drawn by the
         // token pairs and the kit's own colours, exactly as before themes:
@@ -156,7 +158,7 @@ impl QuillApp {
         self.sync_omarchy_watch(cx);
         crate::ui::reduce_motion_probe::apply(cx);
         crate::ui::glass::set_choice(
-            self.appearance.material,
+            quill::fruit::material(self.appearance.material, fruit),
             self.appearance.glass_tuning,
             hc || super::chat_theme::high_contrast(),
             cx,
@@ -611,6 +613,8 @@ impl QuillApp {
         // kit Phase 6 style: one kit RadioGroup (was: hand-rolled chips).
         let control = RadioGroup::horizontal("appearance-night")
             .selected_index(MODES.iter().position(|m| *m == current))
+            // Fruit design is dark only: the schedule waits while it is on.
+            .disabled(self.fruit_look().is_on())
             .children(
                 LABELS
                     .iter()
@@ -631,6 +635,7 @@ impl QuillApp {
             ),
             cx,
         ));
+        body = body.children(self.fruit_manages_note("fruit-manages-night", cx));
         if current == AutoNight::Scheduled {
             body = body.child(
                 div()
@@ -671,6 +676,8 @@ mod appearance_keybindings_section;
 mod density;
 mod layout_row;
 pub(in crate::ui) use layout_row::ONBOARDING_PREVIEW;
+#[cfg(test)]
+pub(in crate::ui) use layout_row::tile_selector;
 #[cfg(test)]
 mod test_prefs;
 #[cfg(test)]

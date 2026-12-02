@@ -97,6 +97,7 @@ impl QuillApp {
             Page::Appearance => {
                 self.download_wallpaper_files();
                 self.sync_glass_tuner(cx);
+                self.sync_fruit_controls(cx);
                 if self.preferences.system_accent.is_unread() {
                     self.refresh_system_accent(cx);
                 }
@@ -110,6 +111,7 @@ impl QuillApp {
                         self.appearance_wallpaper_section(cx),
                         self.appearance_telegram_wallpapers_section(cx),
                     ]))
+                    .children(cards([self.appearance_fruit_section(cx)]))
                     .children(cards([
                         self.appearance_scale_section(cx),
                         self.appearance_layout_section(cx),

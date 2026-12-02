@@ -102,6 +102,7 @@ pub mod folders;
 pub mod font_choice;
 pub mod force_reply;
 pub mod forward_drag;
+pub mod fruit;
 pub mod fs_retry;
 pub mod game_share;
 pub mod gif_grid;

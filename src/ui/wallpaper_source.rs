@@ -277,6 +277,12 @@ impl Sources {
                     y: to.y,
                 }))
             }
+            Wallpaper::Flare(spec) => Some(whole(quill::fruit::flare::raster(
+                spec,
+                width,
+                height,
+                quill::fruit::flare::STILL_T,
+            ))),
         }
     }
 }
@@ -327,6 +333,25 @@ mod tests {
         let mask = pattern.mask(4, 4).unwrap();
         assert_eq!(mask.alpha[0], 255);
         assert_eq!(mask.alpha[3], 0);
+    }
+
+    #[test]
+    fn a_flare_renders_whole_at_the_area_size() {
+        let spec = quill::fruit::flare::FlareSpec::from(&quill::fruit::FruitPrefs::default());
+        let out = Sources::default()
+            .render(&Wallpaper::Flare(spec), 320, 200)
+            .expect("flare");
+        assert!(out.is_whole());
+        let picture = out.picture();
+        assert_eq!(
+            (
+                picture.raster.width,
+                picture.raster.height,
+                picture.x,
+                picture.y
+            ),
+            (320, 200, 0, 0)
+        );
     }
 
     #[test]

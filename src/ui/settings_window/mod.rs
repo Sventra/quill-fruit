@@ -444,6 +444,15 @@ crate::ui::screenshot_demo::register_demos![
             ));
         }
     ),
+    // Fruit design on, landed on its section.
+    crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-fruit").setup(|app, _, cx| {
+        app.set_appearance(cx, |a| a.fruit.enabled = true);
+        app.demo_settings(Page::Appearance, cx);
+        app.settings.arrival = Some(Arrival::new(
+            "appearance.fruit_design",
+            cx.background_executor().now(),
+        ));
+    }),
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-system")
         .setup(|app, _, cx| app.demo_settings(Page::System, cx)),
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-power")

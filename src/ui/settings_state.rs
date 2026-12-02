@@ -254,6 +254,8 @@ pub(crate) struct PreferencesUi {
     /// Settings → Appearance → Glass effects: the tuning panel's sliders
     /// (`ui/glass/tuner.rs`).
     pub(super) glass_tuner: super::glass::tuner::GlassTuner,
+    /// Settings › Appearance › Fruit design: its sliders and colour pickers.
+    pub(super) fruit_controls: super::fruit::controls::FruitControls,
 }
 
 impl PreferencesUi {
@@ -286,6 +288,7 @@ impl PreferencesUi {
             emoji_style: Default::default(),
             send_to: Default::default(),
             glass_tuner: Default::default(),
+            fruit_controls: Default::default(),
         }
     }
 }

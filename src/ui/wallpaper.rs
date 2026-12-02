@@ -45,6 +45,8 @@ pub(super) enum Wallpaper {
         /// The fill's freeform rotation.
         rotation: u16,
     },
+    /// Fruit design's flare, drawn still (`quill::fruit::flare`).
+    Flare(quill::fruit::flare::FlareSpec),
 }
 
 impl Wallpaper {
@@ -62,6 +64,7 @@ impl Wallpaper {
             } if pattern_on_black(*intensity, *inverted) => 0x000000,
             Wallpaper::Fill(fill, _) | Wallpaper::Pattern { fill, .. } => fill.average(),
             Wallpaper::Image { .. } => 0x202020,
+            Wallpaper::Flare(spec) => quill::fruit::flare::night(spec),
         }
     }
 
@@ -361,12 +364,49 @@ impl QuillApp {
             return this;
         };
         let look = self.chat_look(self.viewed_chat().map(|c| c.0), cx);
-        paint_wallpaper(
+        let painted = paint_wallpaper(
             this,
             look.wallpaper.as_ref(),
             look.dimming,
             Slot::Window(cx.entity_id()),
-        )
+        );
+        // Fruit design's flare runs under the title strip, and its sky is
+        // pale: a band of black just dark enough for the strip's white
+        // labels and window buttons, fading out below the strip.
+        let quill::fruit::FruitLook::On(spec) = self.fruit_look() else {
+            return painted;
+        };
+        let alpha = quill::fruit::flare::strip_scrim_alpha(&spec);
+        if alpha <= 0. {
+            return painted;
+        }
+        use gpui_kit::component::theme::ActiveTheme;
+        let strip = cx.theme().title_bar_height;
+        let shade = gpui_kit::black().opacity(alpha);
+        painted
+            .child(
+                div()
+                    .debug_selector(|| "fruit-strip-scrim".into())
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .h(strip)
+                    .bg(shade),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(strip)
+                    .left_0()
+                    .w_full()
+                    .h(px(24.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(shade, 0.),
+                        linear_color_stop(shade.opacity(0.), 1.),
+                    )),
+            )
     }
 
     /// A 56 px tile showing an installed background (fill, gradient, pattern
@@ -473,6 +513,15 @@ impl QuillApp {
                 self.default_chat_theme()
                     .map(|(theme, fill_dark)| OutgoingFill::from_theme(theme, fill_dark))
             });
+        // Fruit design's flare stands behind every chat, its own wallpaper
+        // included; with Fruit off nothing here changes.
+        if let quill::fruit::FruitLook::On(spec) = self.fruit_look() {
+            return ChatLook {
+                wallpaper: Some(Wallpaper::Flare(spec)),
+                dimming: 0,
+                outgoing,
+            };
+        }
         match own {
             Some((wallpaper, dimming)) => ChatLook {
                 wallpaper: Some(wallpaper.with_stored_rotation()),
@@ -514,6 +563,15 @@ mod tests {
             thumbnail: None,
             kind,
         }
+    }
+
+    #[test]
+    fn a_flare_is_colours_alone() {
+        let spec = quill::fruit::flare::FlareSpec::from(&quill::fruit::FruitPrefs::default());
+        let flare = Wallpaper::Flare(spec);
+        assert_eq!(flare.backdrop(), 0x110d22);
+        assert!(!flare.rotates());
+        assert_eq!(flare.clone().with_stored_rotation(), flare);
     }
 
     #[test]

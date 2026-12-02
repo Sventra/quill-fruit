@@ -286,6 +286,8 @@ impl QuillApp {
     /// The theme to show and its palette: the editor's while it is open,
     /// else the day or night theme (a custom theme that cannot be read
     /// falls back to the built-in default for that mode).
+    /// Fruit design is dark only: a light theme gives way to Quill Dark while
+    /// it is on (the editor's preview still shows as edited).
     pub(crate) fn resolve_app_theme(
         &mut self,
         night: bool,
@@ -294,6 +296,17 @@ impl QuillApp {
         if let Some(editor) = &self.preferences.app_theme.editor {
             return (editor.preview_id(), editor.palette.clone());
         }
+        let chosen = self.chosen_app_theme(night, cx);
+        if quill::fruit::forces_night(self.fruit_look()) && !chosen.1.is_dark() {
+            let dark = ThemeId::default_night();
+            let theme = dark.builtin().unwrap_or(BuiltinTheme::QuillDark);
+            return (dark, theme.palette_with_accent(self.theme_accent(theme)));
+        }
+        chosen
+    }
+
+    /// The person's own day or night theme, or Omarchy's.
+    fn chosen_app_theme(&mut self, night: bool, cx: &mut Context<Self>) -> (ThemeId, Palette) {
         if self.appearance.follow_omarchy
             && let Some(palette) = self.omarchy_palette()
         {
@@ -387,8 +400,11 @@ impl QuillApp {
     /// tdesktop's "Disable" answer to its auto-night warning does.
     pub(crate) fn choose_app_theme(&mut self, id: ThemeId, night: bool, cx: &mut Context<Self>) {
         use quill::settings::AutoNight;
-        let auto_disagrees =
-            self.appearance.auto_night != AutoNight::Off && self.night_mode_now(cx) != night;
+        // While Fruit design forces night the schedule is managed, not
+        // contradicted: the choice is stored for when Fruit goes off.
+        let auto_disagrees = !quill::fruit::forces_night(self.fruit_look())
+            && self.appearance.auto_night != AutoNight::Off
+            && self.night_mode_now(cx) != night;
         if auto_disagrees {
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_AUTO_NIGHT_MODE_IS_OFF)));
         }

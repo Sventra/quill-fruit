@@ -62,6 +62,16 @@ pub fn choice(stored: LayoutStyle, overridden: Option<LayoutStyle>) -> LayoutSty
     overridden.unwrap_or(stored)
 }
 
+/// The layout while Fruit design is on: Floating's cards (`crate::fruit`).
+/// The stored choice is kept and comes back when Fruit goes off.
+pub fn with_fruit(stored: LayoutStyle, fruit_on: bool) -> LayoutStyle {
+    if fruit_on {
+        LayoutStyle::Floating
+    } else {
+        stored
+    }
+}
+
 /// Web K's `$small-screen`: a window this wide or narrower is one column
 /// and draws Classic's chrome, interface pixels.
 pub const ONE_COLUMN_TO: f32 = 600.;
