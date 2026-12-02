@@ -438,13 +438,8 @@ fn box_blur(image: &mut RgbaImage, radius: u32) {
             for i in 0..i64::from(inner) {
                 let [r_sum, g_sum, b_sum, a_sum] = sum;
                 let alpha = a_sum / span;
-                let color = |channel: u32| {
-                    if a_sum == 0 {
-                        0
-                    } else {
-                        (channel / a_sum).min(255) as u8
-                    }
-                };
+                let color =
+                    |channel: u32| channel.checked_div(a_sum).map_or(0, |v| v.min(255) as u8);
                 let (x, y) = if horizontal {
                     (i as u32, o)
                 } else {

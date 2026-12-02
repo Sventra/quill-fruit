@@ -34,7 +34,7 @@ fn enhance_opacity(label: &EnhanceLabel, now: Instant) -> Option<f32> {
     if age <= ENHANCE_SHOWN {
         return Some(1.0);
     }
-    let fade = (age - ENHANCE_SHOWN).as_secs_f32() / ENHANCE_FADE.as_secs_f32();
+    let fade = age.saturating_sub(ENHANCE_SHOWN).as_secs_f32() / ENHANCE_FADE.as_secs_f32();
     (fade < 1.0).then_some(1.0 - fade)
 }
 

@@ -59,7 +59,7 @@ impl CanvasView {
         f64::from(f32::from(self.bounds.size.width)) / CANVAS_WIDTH
     }
 
-    pub(super) fn to_canvas(&self, at: Point<Pixels>) -> (f64, f64) {
+    pub(super) fn to_canvas(self, at: Point<Pixels>) -> (f64, f64) {
         let zoom = self.zoom().max(f64::EPSILON);
         (
             f64::from(f32::from(at.x - self.bounds.origin.x)) / zoom,

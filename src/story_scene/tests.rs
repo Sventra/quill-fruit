@@ -178,7 +178,7 @@ fn erase_swaps_stroke_pixels_and_undoes() {
     let mut scene = StoryScene::new();
     let stroke = scene.add(line("a.png"));
     let Some(ItemKind::Line(before)) = scene.item(stroke).map(|i| i.kind.clone()) else {
-        unreachable!("the stroke was just added");
+        panic!("the stroke was just added");
     };
     let mut after = before.clone();
     after.file = SceneFile("b.png".into());

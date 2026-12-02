@@ -117,7 +117,7 @@ impl StoryEditor {
     pub(super) fn compose_job(&self) -> ComposeJob {
         ComposeJob {
             photo: self.photo.pixels.clone(),
-            edits: self.scene.edits.clone(),
+            edits: self.scene.edits,
             rect: self.media_rect(),
             background: self.scene.background,
             items: self

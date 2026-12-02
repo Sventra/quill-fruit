@@ -88,7 +88,7 @@ fn a_dragged_item_moves_and_the_move_undoes() {
         .item(number)
         .map(|item| (item.placement.x, item.placement.y));
     let Some((x, y)) = start else {
-        unreachable!("the shape was just added");
+        panic!("the shape was just added");
     };
     editor.press(at(x, y));
     editor.drag(at(x + 100.0, y + 50.0));
@@ -126,7 +126,7 @@ fn an_armed_shape_is_drawn_by_the_next_drag_then_disarms() {
         .map(|(_, item)| item.placement)
         .collect();
     let [placement] = shapes.as_slice() else {
-        unreachable!("one shape was drawn");
+        panic!("one shape was drawn");
     };
     assert_eq!(placement.size(), (200.0, 100.0));
     assert!(matches!(
