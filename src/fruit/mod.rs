@@ -5,6 +5,7 @@
 //! (docs/decisions/fruit-design.md).
 #![deny(clippy::indexing_slicing)]
 
+pub mod brightness;
 pub mod flare;
 pub mod prefs;
 pub mod resolve;

@@ -7,6 +7,7 @@
 mod chrome;
 pub(in crate::ui) mod controls;
 mod demo;
+pub(in crate::ui) mod ink;
 mod motion;
 mod options;
 mod pane;
@@ -72,14 +73,12 @@ impl QuillApp {
 
     /// Fruit's text on glass, from the prefs (`apply_appearance`).
     pub(in crate::ui) fn sync_fruit_ink(&self) {
+        let fruit = self.appearance.fruit;
+        ink::sync(self.fruit_look(), fruit.glass, fruit.text);
+        // The cards' own text: dark only when chosen. Auto over Clear glass
+        // is decided row by row (`ink`).
         let ink = match self.fruit_look() {
-            FruitLook::On(spec)
-                if quill::fruit::flare::ink_is_dark(
-                    &spec,
-                    self.appearance.fruit.glass,
-                    self.appearance.fruit.text,
-                ) =>
-            {
+            FruitLook::On(_) if fruit.text == quill::fruit::TextOnGlass::Dark => {
                 Some(gpui_kit::rgb(DARK_INK).into())
             }
             FruitLook::On(_) | FruitLook::Off => None,

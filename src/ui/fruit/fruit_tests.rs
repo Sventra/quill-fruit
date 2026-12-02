@@ -17,6 +17,14 @@ use quill::layout_style::{Chrome, FLOATING, LayoutStyle};
 use quill::settings::{AutoNight, ThemeChoice};
 
 fn new_app(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestContext) {
+    new_app_sized(cx, width, 2600.)
+}
+
+fn new_app_sized(
+    cx: &mut TestAppContext,
+    width: f32,
+    height: f32,
+) -> (Entity<QuillApp>, VisualTestContext) {
     quill::settings::use_isolated_app_root(quill::scratch::process_dir("quill-fruit-ui"));
     cx.update(gpui_kit::init);
     cx.update(bind_keys);
@@ -24,7 +32,7 @@ fn new_app(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTest
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
     let demo = ScreenshotDemo::named("ready-chats");
-    let handle = cx.open_window(size(px(width), px(2600.)), move |window, cx| {
+    let handle = cx.open_window(size(px(width), px(height)), move |window, cx| {
         let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
         *slot_in.borrow_mut() = Some(view.clone());
         let shell = cx.new(|_| QuillShell::new(view));
@@ -549,4 +557,31 @@ fn open_fruit_floats_the_header_and_composer_as_capsules(cx: &mut TestAppContext
     for capsule in capsules {
         assert!(vcx.debug_bounds(capsule).is_none(), "{capsule}");
     }
+}
+
+#[gpui_kit::test]
+fn clear_glass_inks_or_shades_rows_over_light_flare(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-row-ink");
+    // A window as tall as a real one: the rows span the sky and the night.
+    let (app, mut vcx) = new_app_sized(cx, 1200., 800.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.glass = quill::fruit::FruitGlass::Clear;
+            a.fruit.motion = Some(quill::fruit::FruitMotion::Off);
+        });
+    });
+    frames(vcx);
+    frames(vcx);
+    // Solar's rows sit below the sky: light text, shaded where the flare's
+    // brightest moment is too light for it.
+    let (dark, shaded) = super::ink::settled();
+    assert!(dark + shaded > 0, "{dark} dark, {shaded} shaded");
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.glass = quill::fruit::FruitGlass::Tinted);
+    });
+    frames(vcx);
+    frames(vcx);
+    assert_eq!(super::ink::settled(), (0, 0));
 }
