@@ -94,7 +94,13 @@ impl QuillApp {
                 cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
                     if let SliderEvent::Release(value) = event {
                         let pct = value.end().round().clamp(0., 200.) as u16;
-                        this.set_appearance(cx, |a| a.fruit = dial.with(a.fruit, pct));
+                        let fruit = dial.with(this.appearance.fruit, pct);
+                        // The sliders already show it: keep them (and the
+                        // keyboard focus on them) rather than build new ones.
+                        if let Some(sliders) = this.preferences.fruit_controls.sliders.as_mut() {
+                            sliders.built_from = strengths(&fruit);
+                        }
+                        this.set_appearance(cx, |a| a.fruit = fruit);
                     }
                 })
                 .detach();
