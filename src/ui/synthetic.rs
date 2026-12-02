@@ -508,11 +508,11 @@ fn message_bubble_with_quote(
             quill::ids::MessageId(row.id as i64),
         )))
         .when(!look.plain && !bubbleless, |this| {
-            this.bg(if row.outgoing {
+            this.bg(super::chat_theme::bubble_fill(if row.outgoing {
                 look.outgoing_fill()
             } else {
                 bg_bubble_incoming()
-            })
+            }))
         })
         .when(bubbleless, |this| {
             this.bg(gpui_kit::transparent_black()).border_0()

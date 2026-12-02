@@ -62,6 +62,10 @@ const WALLPAPER_PRESETS: &[(u32, Key)] = &[
     (0x141414, keys::Q_LEFTOVERS_WALLPAPER_NEAR_BLACK),
 ];
 
+/// The dark theme's incoming bubble, which Fruit's readability guard
+/// measures white text against.
+const FRUIT_INCOMING_FILL: u32 = 0x2d333b;
+
 impl QuillApp {
     pub(crate) fn minimize_to_tray(&self) -> bool {
         self.appearance.minimize_to_tray
@@ -157,6 +161,15 @@ impl QuillApp {
         }
         self.sync_omarchy_watch(cx);
         crate::ui::reduce_motion_probe::apply(cx);
+        super::chat_theme::set_bubble_alpha(match fruit {
+            quill::fruit::FruitLook::On(spec) => quill::fruit::flare::bubble_alpha(
+                &spec,
+                FRUIT_INCOMING_FILL,
+                self.appearance.fruit.bubble_alpha(),
+                self.appearance.fruit.keep_readable,
+            ),
+            quill::fruit::FruitLook::Off => 1.0,
+        });
         crate::ui::glass::set_choice(
             quill::fruit::material(self.appearance.material, fruit),
             self.appearance.glass_tuning,

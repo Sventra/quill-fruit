@@ -399,3 +399,23 @@ fn the_title_strip_gets_a_scrim_over_a_pale_sky(cx: &mut TestAppContext) {
     frames(vcx);
     assert!(vcx.debug_bounds("fruit-strip-scrim").is_none());
 }
+
+#[gpui_kit::test]
+fn bubbles_take_fruits_opacity_and_go_back_when_off(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-bubbles");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    let alpha = || crate::ui::chat_theme::bubble_fill(gpui_kit::rgb(0x2d333b)).a;
+    assert_eq!(alpha(), 1.0);
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.bubble_pct = 40;
+            a.fruit.keep_readable = false;
+        });
+    });
+    frames(vcx);
+    assert!((alpha() - 0.4).abs() < 1e-6);
+    set_fruit(&app, vcx, false);
+    assert_eq!(alpha(), 1.0);
+}

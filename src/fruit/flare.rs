@@ -151,6 +151,37 @@ pub fn strip_scrim_alpha(spec: &FlareSpec) -> f32 {
         .unwrap_or(1.0)
 }
 
+/// A message bubble's opacity: `wanted`, or with `keep_readable` the
+/// least above it (in steps of 0.05) at which white text holds
+/// [`STRIP_CONTRAST`] over the brightest colour a bubble can sit on (Blush
+/// to Night: Sky lies under the header or the composer), seen through a
+/// bubble of `fill`.
+pub fn bubble_alpha(spec: &FlareSpec, fill: u32, wanted: f32, keep_readable: bool) -> f32 {
+    let wanted = wanted.clamp(0.0, 1.0);
+    if !keep_readable {
+        return wanted;
+    }
+    let [_, behind @ ..] = spec.colors;
+    let fill = channels(fill);
+    let reads = |alpha: f32| {
+        behind.iter().all(|rgb| {
+            let bg = channels(*rgb);
+            let mixed = [0, 1, 2].map(|i| {
+                fill.get(i).copied().unwrap_or(0.0) * alpha
+                    + bg.get(i).copied().unwrap_or(0.0) * (1.0 - alpha)
+            });
+            1.05 / (luminance(mixed) + 0.05) >= STRIP_CONTRAST
+        })
+    };
+    if reads(wanted) {
+        return wanted;
+    }
+    (0..=20)
+        .map(|step| step as f32 * 0.05)
+        .find(|alpha| *alpha >= wanted && reads(*alpha))
+        .unwrap_or(1.0)
+}
+
 /// The flare's field at `uv` (`uv.1` is 0 at the edge the glow comes from),
 /// for an area `aspect` times as wide as it is tall, at time `t`.
 pub fn field(spec: &FlareSpec, uv: (f32, f32), aspect: f32, t: f32) -> Field {

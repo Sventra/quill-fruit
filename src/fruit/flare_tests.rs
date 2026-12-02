@@ -205,3 +205,26 @@ fn the_scrim_is_no_darker_than_it_needs() {
     assert!(alpha > 0.0);
     assert!(white_over(0xefe6ff, alpha - 0.05) < 4.5);
 }
+
+#[test]
+fn bubble_alpha_is_the_persons_unless_white_text_needs_more() {
+    let fill = 0x2d333b;
+    assert_eq!(bubble_alpha(&spec(), fill, 0.4, false), 0.4);
+    let guarded = bubble_alpha(&spec(), fill, 0.15, true);
+    assert!(guarded > 0.15);
+    // White text holds 4.5:1 over the brightest colour a bubble sits on
+    // (Blush to Night), seen through the bubble.
+    let blended = |bg: u32| {
+        let (f, b) = (channels(fill), channels(bg));
+        [0, 1, 2].map(|i| f[i] * guarded + b[i] * (1.0 - guarded))
+    };
+    for bg in spec().colors.iter().skip(1) {
+        assert!(1.05 / (luminance(blended(*bg)) + 0.05) >= 4.5, "#{bg:06x}");
+    }
+    // A dark palette needs no help.
+    let dark = FlareSpec {
+        colors: [0x101018, 0x181820, 0x201828, 0x101830, 0x050508],
+        ..spec()
+    };
+    assert_eq!(bubble_alpha(&dark, fill, 0.15, true), 0.15);
+}

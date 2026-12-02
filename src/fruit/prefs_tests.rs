@@ -133,8 +133,24 @@ fn a_fruit_that_is_not_an_object_reads_as_off() {
 fn the_look_options_default_and_load_leniently() {
     let d = FruitPrefs::default();
     assert_eq!(
-        (d.glass, d.text, d.bubble_pct, d.keep_readable, d.layout, d.match_glass, d.motion),
-        (FruitGlass::Tinted, TextOnGlass::Auto, 70, true, FruitLayout::Open, false, None)
+        (
+            d.glass,
+            d.text,
+            d.bubble_pct,
+            d.keep_readable,
+            d.layout,
+            d.match_glass,
+            d.motion
+        ),
+        (
+            FruitGlass::Tinted,
+            TextOnGlass::Auto,
+            70,
+            true,
+            FruitLayout::Open,
+            false,
+            None
+        )
     );
     let json = r#"{"glass":"clear","text":"dark","bubble_pct":3,"layout":"paned","match_glass":true,"motion":"lively","keep_readable":"no"}"#;
     let p: FruitPrefs = serde_json::from_str(json).expect("loads");
@@ -151,6 +167,9 @@ fn motion_defaults_by_gpu_until_chosen() {
     let d = FruitPrefs::default();
     assert_eq!(d.motion_for(true), FruitMotion::Off);
     assert_eq!(d.motion_for(false), FruitMotion::Calm);
-    let chosen = FruitPrefs { motion: Some(FruitMotion::Lively), ..d };
+    let chosen = FruitPrefs {
+        motion: Some(FruitMotion::Lively),
+        ..d
+    };
     assert_eq!(chosen.motion_for(true), FruitMotion::Lively);
 }
