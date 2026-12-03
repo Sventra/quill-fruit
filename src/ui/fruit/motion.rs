@@ -2,7 +2,8 @@
 //! paints the flare with the renderer's flare shader (`Window::paint_flare`,
 //! the same formula as `quill::fruit::flare`, worked out on the GPU for
 //! every pixel) over the still flare, and asks the frame clock for the next
-//! tick at Calm's 15 or Lively's 30 frames a second. The clock stops behind
+//! tick at Calm's 15 or Lively's 30 frames a second, only while the window
+//! has focus: unfocused, the flare holds its frame. The clock stops behind
 //! another app, in a hidden window and when nothing asks; Reduce Motion,
 //! battery saving and Motion Off draw the still flare alone, so glass
 //! reuses its backdrop. A renderer whose flare shader can't build draws
@@ -92,7 +93,12 @@ impl QuillApp {
         });
         let style = flare_style(&spec, time);
         super::frost::note_drawn(Some((spec, time)), frost);
-        self.request_animation_tick(fps, cx);
+        // Behind another window the flare holds its frame: no ticks at all,
+        // rather than the background clock's slow ones. Focus coming back
+        // renders, and the next frame asks again.
+        if self.frame.window_active.get() {
+            self.request_animation_tick(fps, cx);
+        }
         Some(
             div()
                 .debug_selector(|| "fruit-motion".into())

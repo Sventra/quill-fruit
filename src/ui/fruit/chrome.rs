@@ -61,4 +61,33 @@ impl QuillApp {
                 .into_any_element(),
         )
     }
+
+    /// A search field as Fruit draws it: a capsule with a white wash, the
+    /// magnifier inside and the borderless field after it (the mockup's
+    /// search). `field` is the kit `Textarea`, already sized.
+    pub(in crate::ui) fn fruit_search_capsule(
+        &self,
+        field: gpui_kit::component::input::Textarea,
+        cx: &App,
+    ) -> Div {
+        use gpui_kit::component::theme::ActiveTheme as _;
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .pl_3()
+            .rounded_full()
+            .bg(super::fill(super::FILL_SEARCH))
+            .child(
+                gpui_kit::component::Icon::new(gpui_kit::assets::IconName::Search)
+                    .size(px(15.))
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(field.border_0().bg(gpui_kit::transparent_black())),
+            )
+    }
 }

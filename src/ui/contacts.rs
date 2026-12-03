@@ -407,10 +407,12 @@ impl QuillApp {
             .tab_index(0)
             .cursor_pointer()
             .pressable(cx.theme())
+            // At rest the list's own row fill: clear over a glass card, as
+            // the chat rows are, not an opaque block of the sidebar colour.
             .bg(if selected {
                 cx.theme().accent.opacity(0.15)
             } else {
-                cx.theme().sidebar
+                self.list_row_fill(cx)
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_user_panel(user_id, window, cx);

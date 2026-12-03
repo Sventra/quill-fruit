@@ -207,6 +207,9 @@ pub struct Theme {
     pub radius_lg: Pixels,
     /// Corner radius of client-decorated windows, default 0 (square).
     pub window_radius: Pixels,
+    /// QUILL (Fruit design): icon-only buttons at their default rounding
+    /// are circles, so their hover and press fills are round. Default false.
+    pub round_icon_buttons: bool,
     pub shadow: bool,
     /// Whether focused controls draw a ring outside their border, default true.
     ///
@@ -848,6 +851,7 @@ impl From<&ThemeColor> for Theme {
             radius: px(6.),
             radius_lg: px(8.),
             window_radius: px(0.),
+            round_icon_buttons: false,
             shadow: true,
             focus_ring: true,
             scrollbar_mode: ScrollbarMode::default(),

@@ -378,10 +378,15 @@ impl QuillApp {
             .when_some(self.media_panel_reveal(cx), |this, panel| {
                 // Over the history: animations under it are
                 // drawn by the conversation (`anim_layer`).
+                // Fruit's emoji button ends the field, so the panel opens
+                // above it, on the right; elsewhere it leads the field.
                 this.child(
                     div()
                         .absolute()
-                        .left(px(8.))
+                        .map(|this| match capsules {
+                            true => this.right(px(FRUIT_CAPSULE + 8.)),
+                            false => this.left(px(8.)),
+                        })
                         .bottom(relative(1.))
                         .pb_1()
                         .child(panel),

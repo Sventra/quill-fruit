@@ -49,12 +49,46 @@ pub(in crate::ui) const FILL_TABS: f32 = 0.07;
 pub(in crate::ui) const FILL_SEARCH: f32 = 0.08;
 pub(in crate::ui) const FILL_CHIP: f32 = 0.07;
 
+/// Fruit's colours over the app theme (always dark under Fruit): Apple's
+/// secondary label for muted text, so subtitles and hints read over the
+/// glass, and white washes for hover and press instead of the palette's
+/// dark grey squares.
+pub(in crate::ui) fn theme_colors(colors: &mut gpui_kit::component::theme::ThemeColor) {
+    use gpui_kit::hsla;
+    colors.muted_foreground = hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
+    colors.accent = hsla(0., 0., 1., HOVER_WASH);
+    colors.secondary_hover = hsla(0., 0., 1., HOVER_WASH);
+    colors.secondary_active = hsla(0., 0., 1., PRESS_WASH);
+    colors.button_hover = hsla(0., 0., 1., HOVER_WASH);
+    colors.button_active = hsla(0., 0., 1., PRESS_WASH);
+    colors.list_hover = hsla(0., 0., 1., HOVER_WASH);
+}
+
+/// Apple's secondary label (`rgba(235,235,245,.6)`), a touch stronger.
+const SECONDARY_LABEL: f32 = 0.68;
+/// Hover and press: white washes.
+const HOVER_WASH: f32 = 0.12;
+const PRESS_WASH: f32 = 0.18;
+
 /// A control's fill on Fruit glass: white over the tint, or black where the
 /// glass wears dark ink (Apple's fills follow the text).
 pub(in crate::ui) fn fill(alpha: f32) -> gpui_kit::Hsla {
     let lightness = if card_ink().is_some() { 0. } else { 1. };
     gpui_kit::hsla(0., 0., lightness, alpha)
 }
+
+/// How far a media-led bubble's text sits from its edge (sender name,
+/// caption, reactions): Quill's 8 pt, or 12 pt under Fruit, whose 18 pt
+/// bubble corners would otherwise curve into the first and last line.
+pub(in crate::ui) fn media_text_inset() -> gpui_kit::Pixels {
+    match bubble_radius() {
+        Some(_) => gpui_kit::px(FRUIT_MEDIA_INSET),
+        None => gpui_kit::px(MEDIA_INSET),
+    }
+}
+
+const MEDIA_INSET: f32 = 8.;
+const FRUIT_MEDIA_INSET: f32 = 12.;
 
 /// The ink cards draw their text in, if Fruit sets one.
 pub(in crate::ui) fn card_ink() -> Option<gpui_kit::Hsla> {

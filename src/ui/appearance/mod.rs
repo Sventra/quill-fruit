@@ -207,6 +207,7 @@ impl QuillApp {
         // `Theme::update` re-derives the renderable tokens from `colors`,
         // re-projects the Base layer and refreshes windows. Mutating
         // `global_mut` alone would leave primary buttons on the old accent.
+        let fruit = self.fruit_look().is_on();
         Theme::update(cx, |theme| {
             let colors = &mut theme.colors;
             if painted {
@@ -236,6 +237,10 @@ impl QuillApp {
             // would apply it twice.
             theme.font_size = px(BASE_REM_PX);
             theme.font_family = family.into();
+            theme.round_icon_buttons = fruit;
+            if fruit {
+                super::fruit::theme_colors(&mut theme.colors);
+            }
         });
         // Interface scale: every window is drawn `zoom` times larger
         // (`interface_zoom`). GPUI re-lays the windows out through their

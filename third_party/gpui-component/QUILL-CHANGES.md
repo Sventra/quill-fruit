@@ -263,3 +263,11 @@ Changed by the Quill project in 2026 (`docs/decisions/fruit-design.md`).
 `src/title_bar.rs`: `TitleBar::control_ink` draws the window buttons in a
 given colour at rest, so Fruit design's bare strip keeps them legible over
 a pale background. Re-apply when re-vendoring.
+
+## Round icon buttons
+
+Changed by the Quill project in 2026 (`docs/decisions/fruit-design.md`).
+`src/theme/mod.rs` gains `Theme::round_icon_buttons` (default false);
+`src/button/button.rs` draws an icon-only button at the default (Medium)
+rounding as a circle while it is set, so Fruit design's hover and press
+fills are round inside its capsules. Re-apply when re-vendoring.

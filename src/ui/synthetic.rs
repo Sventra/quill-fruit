@@ -563,7 +563,9 @@ fn message_bubble_with_quote(
                     .id("sender")
                     .role(Role::Label)
                     .aria_label(sender.clone())
-                    .when(media_led, |this| this.px_2().pt_1())
+                    .when(media_led, |this| {
+                        this.px(super::fruit::media_text_inset()).pt_1()
+                    })
                     .pb_0p5()
                     .text_size(look.font * 0.93)
                     .font_weight(FontWeight::SEMIBOLD)
@@ -634,7 +636,11 @@ fn message_bubble_with_quote(
             None => this,
         })
         .when_some(bottom_bar, |this, bar| {
-            this.child(div().when(media_led, |bar| bar.px_2()).child(bar))
+            this.child(
+                div()
+                    .when(media_led, |bar| bar.px(super::fruit::media_text_inset()))
+                    .child(bar),
+            )
         });
     let mut bubble = component::bubble::Bubble::new()
         .alignment(alignment)
