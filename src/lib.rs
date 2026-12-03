@@ -274,6 +274,7 @@ pub mod story_composer;
 pub mod story_cover;
 pub mod story_extras;
 pub mod story_header;
+pub mod story_music;
 pub mod story_page;
 pub mod story_preload;
 pub mod story_repost;

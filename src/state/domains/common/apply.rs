@@ -348,6 +348,15 @@ impl Session {
                     self.finish_translation(request, Translation::Done { text, entities });
                 }
             }
+            CommonPayload::FormattedText { text, entities }
+                if pending.is_some_and(|p| {
+                    p.purpose == RequestPurpose::Messages(MessagesPurpose::SummarizeMessage)
+                }) =>
+            {
+                if let Some(request) = pending.map(|p| p.id) {
+                    self.finish_summary(request, text, entities);
+                }
+            }
             CommonPayload::FormattedText { text, entities } => {
                 self.apply_ai_compose_formatted_text(pending, text, entities);
             }

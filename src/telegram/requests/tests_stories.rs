@@ -176,6 +176,7 @@ fn s1_post_story_shapes_match_1_8_67() {
         None,
         false,
         false,
+        None,
     );
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["@type"], "postStory");
@@ -213,6 +214,7 @@ fn s1_post_story_shapes_match_1_8_67() {
         None,
         false,
         false,
+        None,
     );
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["content"]["@type"], "inputStoryContentVideo");
@@ -256,6 +258,7 @@ fn s2_post_story_options_match_1_8_67() {
         None,
         true,
         true,
+        None,
     );
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(
@@ -341,6 +344,7 @@ fn s3_manage_story_request_shapes_match_1_8_67() {
         Some((22, 3)),
         false,
         false,
+        None,
     );
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["@type"], "postStory");

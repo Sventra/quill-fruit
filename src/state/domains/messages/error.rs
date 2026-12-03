@@ -312,6 +312,14 @@ impl Session {
             }
             // A failed translation shows "Translate failed." where the text
             // would have gone, in the box and in the translated bubble alike.
+            // tdesktop `Transcribes::summarize` fail: the button asks again,
+            // or opens Premium once the free summaries are used up.
+            Some(RequestPurpose::Messages(MessagesPurpose::SummarizeMessage)) => {
+                if let Some(request) = pending.map(|p| p.id) {
+                    let premium = err.server_type.as_deref() == Some("SUMMARY_FLOOD_PREMIUM");
+                    self.fail_summary(request, premium);
+                }
+            }
             Some(RequestPurpose::Messages(MessagesPurpose::TranslateJob)) => {
                 if let Some(request) = pending.map(|p| p.id) {
                     self.finish_translation(request, Translation::failed(error_reason(err)));

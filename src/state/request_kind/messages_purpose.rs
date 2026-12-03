@@ -75,6 +75,7 @@ impl MessagesPurpose {
             | Self::ToggleChatIsTranslatable
             | Self::ToggleSupergroupAutoTranslate
             | Self::TranslateJob { .. }
+            | Self::SummarizeMessage
             | Self::FixTextWithAi
             | Self::ComposeTextWithAi
             | Self::ComposeRichMessageWithAi

@@ -33,6 +33,7 @@ impl QuillApp {
                 caption_entities: Vec::new(),
                 duration_label: None,
                 areas: Vec::new(),
+                music: None,
             });
         let (position, total) = self.stories.viewer.position().unwrap_or((0, 0));
         let now = self.stories.clock.now();
@@ -249,6 +250,7 @@ impl QuillApp {
             .child(visual)
             .children(area_chips)
             .children(paused_chip)
+            .children(self.story_music_disc(&item, cx))
             .into_any_element();
         // The neighbour posters hang off the frame, outside its clip, so
         // they centre on it whatever the panel holds above and below. The

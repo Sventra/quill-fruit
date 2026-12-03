@@ -245,23 +245,6 @@ pub fn format_international(input: &str, countries: &[Country]) -> Formatted {
     }
 }
 
-/// Reformat after an edit. Deleting only a separator (space or `+`) would
-/// reproduce the same formatted text and trap the cursor, so a shorter
-/// result with the same digits drops one more digit.
-pub fn reformat_after_edit(previous: &str, edited: &str, countries: &[Country]) -> Formatted {
-    let formatted = format_international(edited, countries);
-    let prev_digits = digits_only(previous);
-    if edited.chars().count() < previous.chars().count()
-        && formatted.digits == prev_digits
-        && !prev_digits.is_empty()
-    {
-        let mut shorter = prev_digits;
-        shorter.pop();
-        return format_international(&shorter, countries);
-    }
-    formatted
-}
-
 /// Why a number cannot be sent yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhoneCheck {
@@ -390,11 +373,37 @@ pub fn countries_from_json(value: &serde_json::Value) -> Vec<Country> {
         .unwrap_or_default()
 }
 
+/// Where the cursor belongs in `formatted` after the field held `edited`
+/// with the cursor at byte `cursor`: after as many digits as stood before
+/// it, so regrouping never moves the cursor (it stays where the person
+/// typed). Byte offsets on both sides; a cursor before any digit keeps to
+/// the front, after the `+` if there was one before it.
+pub fn cursor_after_format(edited: &str, cursor: usize, formatted: &str) -> usize {
+    let before = edited.get(..cursor).unwrap_or(edited);
+    let wanted = before.chars().filter(char::is_ascii_digit).count();
+    if wanted == 0 {
+        return match before.contains('+') {
+            true => formatted.find('+').map_or(0, |at| at + 1),
+            false => 0,
+        };
+    }
+    let mut seen = 0;
+    for (at, ch) in formatted.char_indices() {
+        if ch.is_ascii_digit() {
+            seen += 1;
+            if seen == wanted {
+                return at + ch.len_utf8();
+            }
+        }
+    }
+    formatted.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         Country, PhoneCheck, countries_from_json, country_for_digits, digits_only, e164,
-        format_international, match_calling_code, reformat_after_edit, search_countries, validate,
+        format_international, match_calling_code, search_countries, validate,
     };
 
     fn country(iso: &str, name: &str, codes: &[&str]) -> Country {
@@ -505,19 +514,14 @@ mod tests {
     }
 
     #[test]
-    fn backspace_over_a_separator_removes_a_digit() {
+    fn backspace_over_a_separator_steps_over_it() {
         let list = fixtures();
-        // "+1 555" with the space deleted -> "+1555" would re-format to the
-        // same text; the digit before the space goes instead.
-        let formatted = reformat_after_edit("+1 555", "+1555", &list);
-        assert_eq!(formatted.text, "+1 55");
-        // A normal edit that changes digits is untouched.
-        assert_eq!(
-            reformat_after_edit("+1 555", "+1 5555", &list).text,
-            "+1 555 5"
-        );
-        // Deleting the plus of a bare "+1" removes the digit instead.
-        assert_eq!(reformat_after_edit("+1", "1", &list).text, "");
+        // "+1 555" with the space deleted: the digits stay, the space comes
+        // back and the cursor lands before it (as in Telegram Desktop), so
+        // the next backspace takes the "1".
+        let formatted = format_international("+1555", &list);
+        assert_eq!(formatted.text, "+1 555");
+        assert_eq!(super::cursor_after_format("+1555", 2, &formatted.text), 2);
     }
 
     #[test]
@@ -577,5 +581,33 @@ mod tests {
         assert_eq!(parsed[1].calling_codes, ["1876"]);
         assert!(parsed[1].hidden);
         assert!(countries_from_json(&serde_json::json!({})).is_empty());
+    }
+
+    #[test]
+    fn typing_at_the_end_keeps_the_cursor_at_the_end() {
+        // "+39 33" + "3" typed at the end, regrouped with a space.
+        assert_eq!(super::cursor_after_format("+39 333", 7, "+39 333"), 7);
+        assert_eq!(super::cursor_after_format("+393", 4, "+39 3"), 5);
+    }
+
+    #[test]
+    fn regrouping_keeps_the_cursor_after_the_same_digit() {
+        // "1" typed between the 3 and the 9 of "+39 333": two digits before
+        // the cursor, and the regrouped text keeps it after the same two.
+        assert_eq!(super::cursor_after_format("+319 333", 3, "+31 9333"), 3);
+        // "1" typed after "+39 3": four digits before the cursor.
+        assert_eq!(super::cursor_after_format("+39 3133", 6, "+39 3133"), 6);
+    }
+
+    #[test]
+    fn a_cursor_before_any_digit_stays_at_the_front() {
+        assert_eq!(super::cursor_after_format("+39", 0, "+39"), 0);
+        assert_eq!(super::cursor_after_format("+39", 1, "+39"), 1);
+        assert_eq!(super::cursor_after_format("", 0, ""), 0);
+    }
+
+    #[test]
+    fn a_cursor_past_the_text_lands_at_its_end() {
+        assert_eq!(super::cursor_after_format("+39", 99, "+39"), 3);
     }
 }

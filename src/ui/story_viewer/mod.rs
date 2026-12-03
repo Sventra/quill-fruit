@@ -840,6 +840,7 @@ mod live_story;
 #[cfg(feature = "demo-capture")]
 mod live_tests;
 mod live_view;
+mod music_disc;
 mod nav;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

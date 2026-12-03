@@ -177,6 +177,7 @@ mod session_stories;
 pub use session_stories::STORY_CUSTOM_EMOJI_CAP;
 mod session_attach_icons;
 mod session_subsection_tabs;
+mod session_summary;
 mod session_thread;
 mod session_translate;
 mod session_updates;
@@ -283,6 +284,7 @@ pub use session_share::{SearchPart, ShareSearch};
 pub use session_subsection_tabs::{
     BotTopics, ROW_TOPIC_COUNT, RowForum, RowTopic, RowTopicsView, TopicBadge,
 };
+pub use session_summary::*;
 pub use session_translate::*;
 pub use shared_media_meta::*;
 pub use shared_media_months::*;

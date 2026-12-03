@@ -249,9 +249,12 @@ impl QuillApp {
                 let text = format!("+{code}");
                 self.auth_ui.signin.phone_text = text.clone();
                 self.defer_screen_in(window, cx, move |this, window, cx| {
-                    this.auth_ui
-                        .phone_input
-                        .update(cx, |input, cx| input.set_value(text, window, cx));
+                    this.auth_ui.phone_input.update(cx, |input, cx| {
+                        // Typing goes after the calling code, not before it.
+                        let end = text.len();
+                        input.set_value(text, window, cx);
+                        input.set_selected_range(end..end, cx);
+                    });
                 });
             }
         }
@@ -298,20 +301,29 @@ impl QuillApp {
             return;
         }
         let countries = self.signin_countries();
-        let formatted =
-            phone::reformat_after_edit(&self.auth_ui.signin.phone_text, &value, &countries);
+        let formatted = phone::format_international(&value, &countries);
         self.auth_ui.signin.touched = true;
         self.auth_ui.signin.hint = None;
         self.auth_ui.signin.phone_text = formatted.text.clone();
         if formatted.text != value {
-            self.auth_ui
-                .phone_input
-                .update(cx, |input, cx| input.set_value(formatted.text, window, cx));
+            // `set_value` puts the cursor at the start; without moving it
+            // back, the next digit lands in front and the number reads
+            // reversed. It goes after the same digits as before.
+            self.auth_ui.phone_input.update(cx, |input, cx| {
+                let at = phone::cursor_after_format(&value, input.cursor(), &formatted.text);
+                input.set_value(formatted.text, window, cx);
+                input.set_selected_range(at..at, cx);
+            });
         }
         cx.notify();
     }
 
-    fn signin_pick_country(&mut self, iso: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn signin_pick_country(
+        &mut self,
+        iso: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let countries = self.signin_countries();
         let Some(code) = countries
             .iter()
@@ -330,7 +342,10 @@ impl QuillApp {
             .search
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.auth_ui.phone_input.update(cx, |input, cx| {
+            // The cursor after the calling code, ready for the number.
+            let end = text.len();
             input.set_value(text, window, cx);
+            input.set_selected_range(end..end, cx);
             input.focus(window, cx);
         });
         cx.notify();
@@ -920,3 +935,8 @@ mod phone_step_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "signin_phone_typing_tests.rs"]
+mod phone_typing_tests;

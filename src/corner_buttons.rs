@@ -22,8 +22,12 @@ pub fn visible(prefs: Option<(bool, bool)>, replyable: bool, reactable: bool) ->
 
 /// Room the buttons take beside the bubble: the "..." button always, plus
 /// one slot for each extra.
-pub fn span(fast_share: bool, reply: bool, react: bool) -> f32 {
-    let buttons = 1 + usize::from(fast_share) + usize::from(reply) + usize::from(react);
+pub fn span(summary: bool, fast_share: bool, reply: bool, react: bool) -> f32 {
+    let buttons = 1
+        + usize::from(summary)
+        + usize::from(fast_share)
+        + usize::from(reply)
+        + usize::from(react);
     MARGIN + SLOT * buttons as f32
 }
 
@@ -202,9 +206,10 @@ mod tests {
 
     #[test]
     fn span_grows_with_the_buttons() {
-        assert_eq!(span(false, false, false), 34.);
-        assert!(span(false, true, false) > span(false, false, false));
-        assert!(span(true, true, true) > span(false, true, true));
-        assert!(span(false, true, true) > span(false, true, false));
+        assert_eq!(span(false, false, false, false), 34.);
+        assert!(span(false, false, true, false) > span(false, false, false, false));
+        assert!(span(false, true, true, true) > span(false, false, true, true));
+        assert!(span(false, false, true, true) > span(false, false, true, false));
+        assert!(span(true, true, true, true) > span(false, true, true, true));
     }
 }
