@@ -348,19 +348,32 @@ impl Render for QuillApp {
             .on_action(cx.listener(|this, _: &SubmitPassword, window, cx| {
                 this.submit_password(window, cx);
             }))
-            .child(main_title_bar(
-                self.pane_mode(),
-                self.control_size(),
-                self.search_is_open(),
-                self.title_bar_update_button(cx),
-                // kit Phase 7: the in-window menu bar on Linux/Windows leads
-                // the title row (macOS uses the native menu bar installed by
-                // `setup_app_menus`).
-                cfg!(not(target_os = "macos")).then(|| self.menu_bar.clone()),
-                self.look(),
-                crate::ui::chrome::frames::StripActions::new(self.chrome(), self.card_glass(cx)),
-                cx,
-            ))
+            .child({
+                // Fruit design has no title bar: an empty clear strip that
+                // drags and holds the window's buttons, with no menu bar
+                // (the sidebar's menu holds the same), caption or Search.
+                let bare = self.fruit_large_title_shown();
+                let bar = main_title_bar(
+                    self.pane_mode(),
+                    self.control_size(),
+                    self.search_is_open(),
+                    self.title_bar_update_button(cx),
+                    // kit Phase 7: the in-window menu bar on Linux/Windows
+                    // leads the title row (macOS uses the native menu bar
+                    // installed by `setup_app_menus`).
+                    cfg!(not(target_os = "macos"))
+                        .then(|| self.menu_bar.clone())
+                        .filter(|_| !bare),
+                    self.look(),
+                    crate::ui::chrome::frames::StripActions::new(
+                        self.chrome(),
+                        self.card_glass(cx),
+                    ),
+                    bare,
+                    cx,
+                );
+                bar
+            })
             .children(self.frozen_banner(cx))
             .children(self.disk_low_banner(cx))
             .children(self.live_share_strip(cx))

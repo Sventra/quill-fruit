@@ -14,6 +14,10 @@ use gpui_kit::*;
 use quill::lang::{keys, tr};
 use quill::layout_style::Look;
 
+/// `bare` (Fruit design): no caption and no Search, only the window's own
+/// buttons over a strip that still drags; the sidebar's search field is
+/// the one search.
+///
 /// `control` sizes the bar's buttons with the density
 /// (`QuillApp::control_size`); the bar's own height follows it through the
 /// kit theme (`Theme::title_bar_height`).
@@ -25,6 +29,7 @@ pub(super) fn main_title_bar(
     menu_bar: Option<Entity<AppMenuBar>>,
     strip: Look,
     actions: super::chrome::frames::StripActions,
+    bare: bool,
     cx: &mut Context<QuillApp>,
 ) -> impl IntoElement {
     let title = "Quill";
@@ -37,14 +42,16 @@ pub(super) fn main_title_bar(
         .on_close_window(cx.listener(|this, _, window, cx| {
             this.exit_after_exports(super::export_quit::quit_app, window, cx);
         }))
-        .caption(super::chrome::frames::app_caption(
-            div()
-                .font_semibold()
-                .text_sm()
-                .child(title)
-                .into_any_element(),
-            strip,
-        ))
+        .when(!bare, |bar| {
+            bar.caption(super::chrome::frames::app_caption(
+                div()
+                    .font_semibold()
+                    .text_sm()
+                    .child(title)
+                    .into_any_element(),
+                strip,
+            ))
+        })
         .when_some(menu_bar, |bar, menu| bar.menu(menu))
         .child(
             div()
@@ -57,7 +64,7 @@ pub(super) fn main_title_bar(
                     |row| actions.frame(row, cx.theme()),
                 )
                 .children(update)
-                .when(mode == PaneMode::Ready, |this| {
+                .when(mode == PaneMode::Ready && !bare, |this| {
                     let label = if search_open {
                         tr(keys::Q_MISC_CLOSE_SEARCH)
                     } else {

@@ -137,8 +137,12 @@ impl QuillApp {
         attach: AnyElement,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // Fruit's round capsule centres the column instead of stretching
+        // it, so a lone attach button sits in its middle.
         v_flex()
-            .self_stretch()
+            .when(!self.fruit_header_capsules(), |column| {
+                column.self_stretch()
+            })
             .items_center()
             // A rich draft's discard button takes the AI button's place
             // (tdesktop `updateDiscardRichDraftGeometry`).

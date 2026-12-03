@@ -307,6 +307,21 @@ pub(crate) fn fruit(
     if is_media(role) {
         return style;
     }
+    // The mockup's edge: a 1 px line at 10% white (18% on a lit row).
+    let edge = match role {
+        GlassRole::Highlight | GlassRole::Selection => FRUIT_LIT_EDGE,
+        _ => FRUIT_EDGE,
+    };
+    let style = LensStyle {
+        border: Some(LensBorder {
+            color: Hsla {
+                a: edge,
+                ..gpui_kit::white()
+            },
+            width: px(1.),
+        }),
+        ..style
+    };
     let LensMaterial::Clear {
         bend,
         frost,
@@ -323,7 +338,14 @@ pub(crate) fn fruit(
         reflection: style.tune.reflection * FRUIT_SHEEN_SHARE,
         caustic: style.tune.caustic * FRUIT_SHEEN_SHARE,
         rim: style.tune.rim * FRUIT_RIM_SHARE,
-        fresnel: style.tune.fresnel * FRUIT_RIM_SHARE,
+        rim_width: style.tune.rim_width * FRUIT_RIM_WIDTH_SHARE,
+        fresnel: style.tune.fresnel * FRUIT_FRESNEL_SHARE,
+        // The mockup's edge is a hairline: no inner shade ring, a frost
+        // that stays even to the edge, and barely any bending.
+        inner: 0.,
+        frost_edge: style.tune.frost_edge * FRUIT_EDGE_SHARE,
+        rim_frost: style.tune.rim_frost * FRUIT_EDGE_SHARE,
+        bend_depth: style.tune.bend_depth * FRUIT_BEND_SHARE,
         ..style.tune
     };
     // A lit row and a selected tab are a white wash over the pane, as
@@ -375,8 +397,15 @@ pub(crate) fn fruit(
 
 /// How much of the shipped sheen and caustic Fruit glass keeps.
 const FRUIT_SHEEN_SHARE: f32 = 0.15;
-/// How much of the shipped rim light and fresnel it keeps.
-const FRUIT_RIM_SHARE: f32 = 0.5;
+/// How much of the shipped rim light it keeps: the mockup's 1 px edge at
+/// 10% white with a 28% top highlight.
+const FRUIT_RIM_SHARE: f32 = 0.15;
+const FRUIT_RIM_WIDTH_SHARE: f32 = 0.5;
+const FRUIT_FRESNEL_SHARE: f32 = 0.25;
+/// How much of the frost's thickening at the edge it keeps.
+const FRUIT_EDGE_SHARE: f32 = 0.3;
+/// How much of the lens bending it keeps (the mockup's glass is flat).
+const FRUIT_BEND_SHARE: f32 = 0.25;
 
 /// Tinted Fruit glass: a deep violet-black frost.
 const FRUIT_TINT: Rgba = Rgba {
@@ -397,6 +426,9 @@ const FRUIT_LIT: Rgba = Rgba {
     a: 1.0,
 };
 const FRUIT_LIT_FROST: f32 = 0.15;
+/// The hairline's alpha on Fruit glass, and on a lit row.
+const FRUIT_EDGE: f32 = 0.10;
+const FRUIT_LIT_EDGE: f32 = 0.18;
 const FRUIT_BLUR: f32 = 24.0;
 /// Clear Fruit glass keeps this share of the shipped frost.
 const FRUIT_CLEAR_SHARE: f32 = 0.35;

@@ -5,6 +5,12 @@ use crate::ui::chrome::bars::BarLine;
 use crate::ui::chrome::frame::ConversationFrame;
 use quill::lang::{keys, tr};
 
+/// Fruit's round buttons and message field: the mockup's 44 pt capsules.
+const FRUIT_CAPSULE: f32 = 44.;
+/// The field's inset: its text starts 18 pt in.
+const FRUIT_FIELD_INSET_LEFT: f32 = 18.;
+const FRUIT_FIELD_INSET_Y: f32 = 4.;
+
 impl QuillApp {
     /// One part of the open chat's column: the composer
     /// (`ConversationPart::Bottom`) renders as its own cached slice, so
@@ -313,7 +319,9 @@ impl QuillApp {
                     }))
                     .into_any_element(),
             );
-            if rich_preview.is_none() {
+            // Fruit's empty field holds the emoji alone, as the mockup's
+            // does; the format button joins it once there is text.
+            if rich_preview.is_none() && (!pickers_trail || sendable) {
                 pickers.push(self.format_menu_button(cx).into_any_element());
             }
         } else {
@@ -407,8 +415,11 @@ impl QuillApp {
                                 .flex_1()
                                 .min_w_0()
                                 .gap_2()
-                                .px_3()
-                                .py(px(self.density().composer_inset_y))
+                                .pl(px(FRUIT_FIELD_INSET_LEFT))
+                                .pr_1()
+                                .py(px(FRUIT_FIELD_INSET_Y))
+                                .min_h(px(FRUIT_CAPSULE))
+                                .justify_center()
                                 .debug_selector(|| "fruit-composer-capsule".into()),
                             boxed,
                             cx,
@@ -435,18 +446,26 @@ impl QuillApp {
                                         .debug_selector(|| "fruit-attach-capsule".into())
                                         .flex()
                                         .items_center()
-                                        .p_1()
+                                        .justify_center()
+                                        .min_h(px(FRUIT_CAPSULE))
+                                        .min_w(px(FRUIT_CAPSULE))
                                         .children(left),
                                     cx,
                                 ),
                             )
                         })
-                        .child(self.capsule_frame(middle, cx).rounded(px(22.)))
+                        .child(
+                            self.capsule_frame(middle, cx)
+                                .rounded(px(FRUIT_CAPSULE / 2.)),
+                        )
                         .child(
                             self.capsule_frame(
                                 div()
                                     .debug_selector(|| "fruit-send-capsule".into())
-                                    .p_1()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(FRUIT_CAPSULE))
                                     .child(send),
                                 cx,
                             ),
