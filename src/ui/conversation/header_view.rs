@@ -125,7 +125,14 @@ impl QuillApp {
                     c.kind,
                     ChatKind::BasicGroup { .. } | ChatKind::Supergroup { .. }
                 );
-                (kind_ok, kind_ok && c.video_chat.is_some())
+                // Lit while someone is in the call; an empty one still joins.
+                (
+                    kind_ok,
+                    kind_ok
+                        && c.video_chat
+                            .as_ref()
+                            .is_some_and(|call| call.has_participants),
+                )
             })
             .unwrap_or((false, false));
         let voice_ok =
