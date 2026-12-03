@@ -296,6 +296,143 @@ pub(crate) fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> L
     }
 }
 
+/// Fruit design's panes and controls: Tinted is a deep frost of the
+/// flare's night, so white text reads over any palette; Clear lets the
+/// flare through with a light frost. Media glass keeps its own recipe.
+pub(crate) fn fruit(
+    style: LensStyle,
+    role: GlassRole,
+    glass: quill::fruit::FruitGlass,
+) -> LensStyle {
+    if is_media(role) {
+        return style;
+    }
+    // The mockup's edge: a 1 px line at 10% white (18% on a lit row).
+    let edge = match role {
+        GlassRole::Highlight | GlassRole::Selection => FRUIT_LIT_EDGE,
+        _ => FRUIT_EDGE,
+    };
+    let style = LensStyle {
+        border: Some(LensBorder {
+            color: Hsla {
+                a: edge,
+                ..gpui_kit::white()
+            },
+            width: px(1.),
+        }),
+        ..style
+    };
+    let LensMaterial::Clear {
+        bend,
+        frost,
+        blur,
+        blur_mix,
+    } = style.material
+    else {
+        return style;
+    };
+    // Apple's glass is a calm tint with a thin light edge: the shipped
+    // recipe's strong top sheen, rim light and caustic read as milky haze
+    // over a bright flare, so Fruit keeps only a trace of them.
+    let tune = LensTune {
+        reflection: style.tune.reflection * FRUIT_SHEEN_SHARE,
+        caustic: style.tune.caustic * FRUIT_SHEEN_SHARE,
+        rim: style.tune.rim * FRUIT_RIM_SHARE,
+        rim_width: style.tune.rim_width * FRUIT_RIM_WIDTH_SHARE,
+        fresnel: style.tune.fresnel * FRUIT_FRESNEL_SHARE,
+        // The mockup's edge is a hairline: no inner shade ring, a frost
+        // that stays even to the edge, and barely any bending.
+        inner: 0.,
+        frost_edge: style.tune.frost_edge * FRUIT_EDGE_SHARE,
+        rim_frost: style.tune.rim_frost * FRUIT_EDGE_SHARE,
+        bend_depth: style.tune.bend_depth * FRUIT_BEND_SHARE,
+        ..style.tune
+    };
+    // A lit row and a selected tab are a white wash over the pane, as
+    // Apple's selection fills are; menus and panels stay deep enough to
+    // hold their text over anything.
+    let tinted_frost = match role {
+        GlassRole::Menu | GlassRole::Panel => FRUIT_DEEP_FROST,
+        _ => FRUIT_TINTED_FROST,
+    };
+    if matches!(role, GlassRole::Highlight | GlassRole::Selection) {
+        return LensStyle {
+            color: FRUIT_LIT.into(),
+            surface: FRUIT_LIT.into(),
+            tune,
+            material: LensMaterial::Clear {
+                bend,
+                frost: FRUIT_LIT_FROST,
+                blur,
+                blur_mix,
+            },
+            ..style
+        };
+    }
+    match glass {
+        quill::fruit::FruitGlass::Tinted => LensStyle {
+            color: FRUIT_TINT.into(),
+            surface: FRUIT_TINT.into(),
+            tune,
+            material: LensMaterial::Clear {
+                bend,
+                frost: tinted_frost,
+                blur: blur.max(px(FRUIT_BLUR)),
+                blur_mix,
+            },
+            ..style
+        },
+        quill::fruit::FruitGlass::Clear => LensStyle {
+            tune,
+            material: LensMaterial::Clear {
+                bend,
+                frost: frost * FRUIT_CLEAR_SHARE,
+                blur: blur.max(px(FRUIT_BLUR)),
+                blur_mix,
+            },
+            ..style
+        },
+    }
+}
+
+/// How much of the shipped sheen and caustic Fruit glass keeps.
+const FRUIT_SHEEN_SHARE: f32 = 0.15;
+/// How much of the shipped rim light it keeps: the mockup's 1 px edge at
+/// 10% white with a 28% top highlight.
+const FRUIT_RIM_SHARE: f32 = 0.15;
+const FRUIT_RIM_WIDTH_SHARE: f32 = 0.5;
+const FRUIT_FRESNEL_SHARE: f32 = 0.25;
+/// How much of the frost's thickening at the edge it keeps.
+const FRUIT_EDGE_SHARE: f32 = 0.3;
+/// How much of the lens bending it keeps (the mockup's glass is flat).
+const FRUIT_BEND_SHARE: f32 = 0.25;
+
+/// Tinted Fruit glass: a deep violet-black frost.
+const FRUIT_TINT: Rgba = Rgba {
+    r: 0.07,
+    g: 0.055,
+    b: 0.12,
+    a: 1.0,
+};
+/// The mockup's pane glass: `rgba(18,14,30,.42)` over a blurred flare.
+const FRUIT_TINTED_FROST: f32 = 0.42;
+/// Menus and panels: their text needs the deeper frost.
+const FRUIT_DEEP_FROST: f32 = 0.72;
+/// A lit row or a selected tab: white at the mockup's 14 to 16%.
+const FRUIT_LIT: Rgba = Rgba {
+    r: 1.0,
+    g: 1.0,
+    b: 1.0,
+    a: 1.0,
+};
+const FRUIT_LIT_FROST: f32 = 0.15;
+/// The hairline's alpha on Fruit glass, and on a lit row.
+const FRUIT_EDGE: f32 = 0.10;
+const FRUIT_LIT_EDGE: f32 = 0.18;
+const FRUIT_BLUR: f32 = 24.0;
+/// Clear Fruit glass keeps this share of the shipped frost.
+const FRUIT_CLEAR_SHARE: f32 = 0.35;
+
 /// How far the highlight's tint leans from the background to the accent.
 const HIGHLIGHT_TINT: f32 = 0.25;
 

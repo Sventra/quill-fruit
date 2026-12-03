@@ -62,6 +62,10 @@ const WALLPAPER_PRESETS: &[(u32, Key)] = &[
     (0x141414, keys::Q_LEFTOVERS_WALLPAPER_NEAR_BLACK),
 ];
 
+/// The dark theme's incoming bubble, which Fruit's readability guard
+/// measures white text against.
+const FRUIT_INCOMING_FILL: u32 = 0x2d333b;
+
 impl QuillApp {
     pub(crate) fn minimize_to_tray(&self) -> bool {
         self.appearance.minimize_to_tray
@@ -157,10 +161,22 @@ impl QuillApp {
         }
         self.sync_omarchy_watch(cx);
         crate::ui::reduce_motion_probe::apply(cx);
+        self.sync_fruit_ink();
+        self.probe_fruit_gpu(cx);
+        super::chat_theme::set_bubble_alpha(match fruit {
+            quill::fruit::FruitLook::On(spec) => quill::fruit::flare::bubble_alpha(
+                &spec,
+                FRUIT_INCOMING_FILL,
+                self.appearance.fruit.bubble_alpha(),
+                self.appearance.fruit.keep_readable,
+            ),
+            quill::fruit::FruitLook::Off => 1.0,
+        });
         crate::ui::glass::set_choice(
             quill::fruit::material(self.appearance.material, fruit),
             self.appearance.glass_tuning,
             hc || super::chat_theme::high_contrast(),
+            fruit.is_on().then_some(self.appearance.fruit.glass),
             cx,
         );
         // Quill's themes and high contrast take the single accent of old.
@@ -191,6 +207,7 @@ impl QuillApp {
         // `Theme::update` re-derives the renderable tokens from `colors`,
         // re-projects the Base layer and refreshes windows. Mutating
         // `global_mut` alone would leave primary buttons on the old accent.
+        let fruit = self.fruit_look().is_on();
         Theme::update(cx, |theme| {
             let colors = &mut theme.colors;
             if painted {
@@ -220,6 +237,21 @@ impl QuillApp {
             // would apply it twice.
             theme.font_size = px(BASE_REM_PX);
             theme.font_family = family.into();
+            theme.round_icon_buttons = fruit;
+            // Apple's rounder corners under Fruit; the kit's otherwise.
+            let (radius, large) = match fruit {
+                true => (super::fruit::RADIUS, super::fruit::RADIUS_LARGE),
+                false => (super::fruit::KIT_RADIUS, super::fruit::KIT_RADIUS_LARGE),
+            };
+            theme.radius = px(radius);
+            theme.radius_lg = px(large);
+            theme.dialog_padding = px(match fruit {
+                true => super::fruit::DIALOG_PADDING,
+                false => super::fruit::KIT_DIALOG_PADDING,
+            });
+            if fruit {
+                super::fruit::theme_colors(&mut theme.colors);
+            }
         });
         // Interface scale: every window is drawn `zoom` times larger
         // (`interface_zoom`). GPUI re-lays the windows out through their

@@ -691,6 +691,121 @@ fragment float4 underline_fragment(UnderlineFragmentInput input [[stage_in]],
   return input.color * float4(1., 1., 1., alpha);
 }
 
+// QUILL: the Fruit design flare (`FlareQuad`): a line-by-line port of
+// `quill::fruit::flare` (src/fruit/flare.rs), as are `flare_fragment` in
+// gpui-pre-windows' shaders_flare.hlsl and `fs_flare` in gpui-pre-wgpu's
+// shaders_flare.wgsl.
+// QUILL-LAYOUT FlareQuad size=176 mask=24
+
+constant float FLARE_PERIOD_S = 60.0;
+constant float FLARE_TAU = 6.28318530718;
+
+float flare_fract(float x) { return x - floor(x); }
+
+float flare_hash(float x, float y) {
+  float px = flare_fract(x * 123.34);
+  float py = flare_fract(y * 456.21);
+  float d = px * (px + 45.32) + py * (py + 45.32);
+  px += d;
+  py += d;
+  return flare_fract(px * py);
+}
+
+float flare_noise(float x, float y) {
+  float ix = floor(x);
+  float iy = floor(y);
+  float fx = x - ix;
+  float fy = y - iy;
+  float ux = fx * fx * (3.0 - 2.0 * fx);
+  float uy = fy * fy * (3.0 - 2.0 * fy);
+  return mix(mix(flare_hash(ix, iy), flare_hash(ix + 1.0, iy), ux),
+             mix(flare_hash(ix, iy + 1.0), flare_hash(ix + 1.0, iy + 1.0), ux),
+             uy);
+}
+
+float flare_fbm(float x, float y) {
+  float value = 0.0;
+  float amplitude = 0.5;
+  for (int i = 0; i < 5; i++) {
+    value += amplitude * flare_noise(x, y);
+    x = x * 2.03 + 1.7;
+    y = y * 2.03 + 9.2;
+    amplitude *= 0.5;
+  }
+  return value;
+}
+
+// `d` and `reach` of `quill::fruit::flare::field`.
+float2 flare_field(FlareQuad f, float x, float v, float aspect) {
+  float phase = FLARE_TAU * flare_fract(f.time / FLARE_PERIOD_S);
+  float c = cos(phase);
+  float s = sin(phase);
+  float arc = 0.16 + 0.10 * (1.0 - (2.0 * x - 1.0) * (2.0 * x - 1.0));
+  float qx = x * aspect * 2.2 + 0.6 * c;
+  float qy = v * 0.8 + 0.6 * s;
+  float warp = flare_fbm(qx + flare_fbm(qx * 1.6 + 0.4 * c, qy * 1.6 + 0.4 * s),
+                         qy + flare_fbm(qx * 1.3 - 0.3 * c, qy * 1.3 - 0.3 * s));
+  float streak = flare_fbm(x * aspect * 7.0 + warp * 2.2 + 0.25 * c, v * 1.1 + 1.15 * s);
+  float b1 = pow(0.5 + 0.5 * sin(5.0 * phase + 4.0 * x + 3.0 * warp), 6.0);
+  float b2 = pow(0.5 + 0.5 * sin(3.0 * phase - 6.5 * x + 1.3 + 2.0 * warp), 9.0);
+  float streak2 = streak * streak;
+  float reach = f.flare * (0.06 + 0.30 * streak2 + 0.35 * (b1 + b2) * streak2);
+  return float2((v - arc) / (0.55 + reach), reach);
+}
+
+float flare_step(float edge0, float edge1, float x) {
+  float t = saturate((x - edge0) / (edge1 - edge0));
+  return t * t * (3.0 - 2.0 * t);
+}
+
+float3 flare_color(constant FlareQuad &f, uint index) {
+  return float3(f.colors[index][0], f.colors[index][1], f.colors[index][2]);
+}
+
+float3 flare_ramp(constant FlareQuad &f, float s) {
+  float3 c = flare_color(f, 0);
+  c = mix(c, flare_color(f, 1), flare_step(-0.10, 0.05, s));
+  c = mix(c, flare_color(f, 2), flare_step(0.04, 0.20, s));
+  c = mix(c, flare_color(f, 3), flare_step(0.20, 0.42, s));
+  c = mix(c, flare_color(f, 4), flare_step(0.42, 0.85, s));
+  return c;
+}
+
+struct FlareFragmentInput {
+  float4 position [[position]];
+  uint flare_id [[flat]];
+};
+
+vertex FlareFragmentInput flare_vertex(
+    uint vertex_id [[vertex_id]], uint flare_id [[instance_id]],
+    constant FlareQuad *flares [[buffer(FlareInputIndex_Flares)]],
+    constant Size_DevicePixels *viewport_size
+    [[buffer(GlobalInputIndex_ViewportSize)]]) {
+  float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+  FlareQuad f = flares[flare_id];
+  ClippedVertex clipped = clip_to_mask(unit_vertex, f.bounds, f.content_mask.bounds);
+  return FlareFragmentInput{to_device_position_impl(clipped.position, viewport_size), flare_id};
+}
+
+fragment float4 flare_fragment(FlareFragmentInput input [[stage_in]],
+                               constant FlareQuad *flares
+                               [[buffer(FlareInputIndex_Flares)]]) {
+  constant FlareQuad &f = flares[input.flare_id];
+  float2 size = max(float2(f.bounds.size.width, f.bounds.size.height), float2(1.0));
+  // The pixel, counted from the flare's top left, as the CPU raster counts.
+  float2 pixel = floor(input.position.xy - float2(f.bounds.origin.x, f.bounds.origin.y));
+  float x = (pixel.x + 0.5) / size.x;
+  float from_top = (pixel.y + 0.5) / size.y;
+  float v = f.glow_from_bottom != 0u ? 1.0 - from_top : from_top;
+  float2 field = flare_field(f, x, v, size.x / size.y);
+  float scatter = flare_hash(pixel.x, pixel.y);
+  float film = flare_hash(pixel.y * 1.3, pixel.x * 1.3 + f.time);
+  float s = field.x + (scatter - 0.5) * 0.07 * f.grain - field.y * 0.25;
+  float3 color = saturate(flare_ramp(f, s) + (film - 0.5) * 0.06 * f.grain);
+  float coverage = rounded_mask_coverage(input.position.xy, f.content_mask.rounded);
+  return float4(color, coverage);
+}
+
 struct MonochromeSpriteFragmentInput {
   float4 position [[position]];
   float2 tile_position;

@@ -181,7 +181,24 @@ impl QuillApp {
 
     /// How far the history's rows keep clear of the pills over them.
     pub(in crate::ui) fn history_insets(&self) -> frame::HistoryInsets {
-        self.conversation_frame().insets()
+        let insets = self.conversation_frame().insets();
+        // Fruit design's capsules clip the rows under them
+        // (`history_clip_top`): the rows need no room for the header.
+        match self.history_clip_top() {
+            Some(_) => frame::HistoryInsets {
+                top: px(HISTORY_CLIP_GAP),
+                ..insets
+            },
+            None => insets,
+        }
+    }
+
+    /// QUILL (Fruit design): where the history's rows stop under Fruit's
+    /// header capsules, from the top of the conversation's box; `None`
+    /// where they scroll under the header (Floating, Paned).
+    pub(in crate::ui) fn history_clip_top(&self) -> Option<Pixels> {
+        self.fruit_header_capsules()
+            .then(|| self.slices.window.pill_heights().0 + px(HISTORY_CLIP_GAP))
     }
 
     /// A chat's left tab column: Classic's lined column, or a card.
@@ -212,6 +229,15 @@ impl QuillApp {
     /// The glass the Floating cards draw while Glass effects is on and
     /// resolves to glass (the `Card` recipe), else `None`: the opaque
     /// card. Classic has no cards, so never any.
+    /// Whether the window draws cards now (Floating, or Fruit), for parts
+    /// that exist only over cards.
+    pub(in crate::ui) fn draws_cards(&self) -> bool {
+        match self.look() {
+            Look::Lines => false,
+            Look::Cards => true,
+        }
+    }
+
     pub(in crate::ui) fn card_glass(&self, cx: &App) -> Option<LensStyle> {
         match self.look() {
             Look::Lines => None,
@@ -384,3 +410,7 @@ fn over_fill(fill: Hsla, tint: Hsla) -> Hsla {
         fill.blend(tint)
     }
 }
+
+/// QUILL (Fruit design): the gap between the header capsules and the first
+/// row under them.
+const HISTORY_CLIP_GAP: f32 = 8.;

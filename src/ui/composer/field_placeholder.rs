@@ -89,13 +89,19 @@ impl QuillApp {
         // A new language pack hands out new strings, so the address of any
         // one of them tells the language changed.
         let language = tr(keys::MESSAGE_PH).as_ptr() as usize;
-        let shown = (facts, language);
+        // Fruit's field says "Message", as Messages does.
+        let fruit = self.fruit_header_capsules();
+        let shown = (facts, language, fruit);
         if self.composer_ui.placeholder_shown.as_ref() == Some(&shown) {
             return;
         }
-        let (facts, _) = shown.clone();
+        let (facts, _, _) = shown.clone();
         self.composer_ui.placeholder_shown = Some(shown);
         let text = ComposerPlaceholder::for_facts(&facts).text();
+        let text = match fruit && text == tr(keys::MESSAGE_PH) {
+            true => tr(keys::PROFILE_ACTION_SHORT_MESSAGE).to_string(),
+            false => text,
+        };
         self.composer
             .update(cx, |input, cx| input.set_placeholder(text, window, cx));
     }

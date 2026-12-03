@@ -79,6 +79,14 @@ fn prefs_round_trip() {
         flare_pct: 35,
         grain_pct: 160,
         glow_from: GlowFrom::Bottom,
+        glass: FruitGlass::Clear,
+        text: TextOnGlass::Dark,
+        bubble_pct: 40,
+        frost_pct: 25,
+        keep_readable: false,
+        layout: FruitLayout::Paned,
+        match_glass: true,
+        motion: Some(FruitMotion::Off),
     };
     let json = serde_json::to_string(&prefs).expect("json");
     let back: FruitPrefs = serde_json::from_str(&json).expect("back");
@@ -120,4 +128,77 @@ fn a_fruit_that_is_not_an_object_reads_as_off() {
         );
         assert_eq!(prefs.fruit, FruitPrefs::default(), "{value}");
     }
+}
+
+#[test]
+fn the_look_options_default_and_load_leniently() {
+    let d = FruitPrefs::default();
+    assert_eq!(
+        (
+            d.glass,
+            d.text,
+            d.bubble_pct,
+            d.keep_readable,
+            d.layout,
+            d.match_glass,
+            d.motion
+        ),
+        (
+            FruitGlass::Tinted,
+            TextOnGlass::Auto,
+            70,
+            true,
+            FruitLayout::Open,
+            false,
+            None
+        )
+    );
+    let json = r#"{"glass":"clear","text":"dark","bubble_pct":3,"layout":"paned","match_glass":true,"motion":"lively","keep_readable":"no"}"#;
+    let p: FruitPrefs = serde_json::from_str(json).expect("loads");
+    assert_eq!(p.glass, FruitGlass::Clear);
+    assert_eq!(p.text, TextOnGlass::Dark);
+    assert_eq!(p.bubble_pct, 15);
+    assert_eq!(p.layout, FruitLayout::Paned);
+    assert!(p.match_glass && p.keep_readable);
+    assert_eq!(p.motion, Some(FruitMotion::Lively));
+}
+
+#[test]
+fn motion_defaults_by_gpu_until_chosen() {
+    let d = FruitPrefs::default();
+    assert_eq!(d.motion_for(true), FruitMotion::Off);
+    assert_eq!(d.motion_for(false), FruitMotion::Calm);
+    let chosen = FruitPrefs {
+        motion: Some(FruitMotion::Lively),
+        ..d
+    };
+    assert_eq!(chosen.motion_for(true), FruitMotion::Lively);
+}
+
+#[test]
+fn integrated_gpus_are_told_from_their_names() {
+    for name in [
+        "Intel(R) UHD Graphics 620",
+        "Intel(R) Iris(R) Xe Graphics",
+        "AMD Radeon(TM) Graphics",
+        "Apple M2",
+    ] {
+        assert!(is_integrated_gpu(name), "{name}");
+    }
+    for name in [
+        "NVIDIA GeForce RTX 4070",
+        "AMD Radeon RX 7800 XT",
+        "Intel(R) Arc(TM) A770 Graphics",
+    ] {
+        assert!(!is_integrated_gpu(name), "{name}");
+    }
+}
+
+#[test]
+fn frost_defaults_to_sixty_and_clamps() {
+    assert_eq!(FruitPrefs::default().frost(), 0.6);
+    let p: FruitPrefs = serde_json::from_str(r#"{"frost_pct":400}"#).expect("loads");
+    assert_eq!(p.frost(), 1.0);
+    let q: FruitPrefs = serde_json::from_str(r#"{"frost_pct":-3}"#).expect("loads");
+    assert_eq!(q.frost(), 0.6);
 }

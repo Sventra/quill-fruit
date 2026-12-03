@@ -5,9 +5,13 @@
 //! (docs/decisions/fruit-design.md).
 #![deny(clippy::indexing_slicing)]
 
+pub mod brightness;
 pub mod flare;
 pub mod prefs;
 pub mod resolve;
 
-pub use prefs::{FruitPalette, FruitPrefs, GlowFrom, PRESETS};
+pub use prefs::is_integrated_gpu;
+pub use prefs::{
+    FruitGlass, FruitLayout, FruitMotion, FruitPalette, FruitPrefs, GlowFrom, PRESETS, TextOnGlass,
+};
 pub use resolve::{FruitLook, FruitOverride, forces_night, layout, material, resolve};

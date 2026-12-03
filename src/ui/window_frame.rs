@@ -256,6 +256,8 @@ pub(crate) struct FrameTitleBar {
     native: Option<bool>,
     /// The window's strip (`ChromeMetrics::title`).
     strip: Look,
+    /// The window buttons' ink, where the strip shows a pale background.
+    control_ink: Option<Hsla>,
 }
 
 impl FrameTitleBar {
@@ -267,7 +269,15 @@ impl FrameTitleBar {
             on_close_window: None,
             native: None,
             strip: quill::layout_style::CLASSIC.look,
+            control_ink: None,
         }
+    }
+
+    /// Draw the window buttons in `ink` (Fruit's bare strip over a pale
+    /// flare).
+    pub(crate) fn control_ink(mut self, ink: Option<Hsla>) -> Self {
+        self.control_ink = ink;
+        self
     }
 
     /// The window's title strip, from its chrome (`QuillApp::look`).
@@ -379,6 +389,7 @@ impl RenderOnce for FrameTitleBar {
             .a11y_tag(WINDOW_CHROME)
             .child(
                 title_strip(TitleBar::new(), self.strip)
+                    .when_some(self.control_ink, |bar, ink| bar.control_ink(ink))
                     .when_some(on_close, |bar, close| {
                         bar.on_close_window(move |event, window, cx| {
                             if !quill::agent::ui_driver::guard::refuse_hard_if_injecting(

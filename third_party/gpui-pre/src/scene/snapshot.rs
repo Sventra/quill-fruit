@@ -461,6 +461,11 @@ fn map_primitive(space: &SlotSpace, primitive: &Primitive) -> Option<Primitive> 
             content_mask: space.mask(quad.content_mask),
             ..quad.clone()
         }),
+        Primitive::Flare(flare) => Primitive::Flare(super::FlareQuad {
+            bounds: space.bounds(flare.bounds),
+            content_mask: space.mask(flare.content_mask),
+            ..*flare
+        }),
         Primitive::NativeView(_) | Primitive::Lens(_) => return None,
     })
 }

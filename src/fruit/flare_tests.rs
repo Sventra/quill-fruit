@@ -205,3 +205,90 @@ fn the_scrim_is_no_darker_than_it_needs() {
     assert!(alpha > 0.0);
     assert!(white_over(0xefe6ff, alpha - 0.05) < 4.5);
 }
+
+#[test]
+fn bubble_alpha_is_the_persons_unless_white_text_needs_more() {
+    let fill = 0x2d333b;
+    assert_eq!(bubble_alpha(&spec(), fill, 0.4, false), 0.4);
+    let guarded = bubble_alpha(&spec(), fill, 0.15, true);
+    assert!(guarded > 0.15);
+    // White text holds 4.5:1 over the brightest colour a bubble sits on
+    // (Blush to Night), seen through the bubble.
+    let blended = |bg: u32| {
+        let (f, b) = (channels(fill), channels(bg));
+        [0, 1, 2].map(|i| f[i] * guarded + b[i] * (1.0 - guarded))
+    };
+    for bg in spec().colors.iter().skip(1) {
+        assert!(1.05 / (luminance(blended(*bg)) + 0.05) >= 4.5, "#{bg:06x}");
+    }
+    // A dark palette needs no help.
+    let dark = FlareSpec {
+        colors: [0x101018, 0x181820, 0x201828, 0x101830, 0x050508],
+        ..spec()
+    };
+    assert_eq!(bubble_alpha(&dark, fill, 0.15, true), 0.15);
+}
+
+#[test]
+fn auto_ink_is_dark_only_over_clear_glass_on_a_light_palette() {
+    use crate::fruit::{FruitGlass, TextOnGlass};
+    let light = FlareSpec {
+        colors: [0xf2f2f7, 0xe6e6ee, 0xd0d0dc, 0xb8b8c8, 0xa0a0b0],
+        ..spec()
+    };
+    assert!(ink_is_dark(&light, FruitGlass::Clear, TextOnGlass::Auto));
+    assert!(!ink_is_dark(&light, FruitGlass::Tinted, TextOnGlass::Auto));
+    assert!(!ink_is_dark(&spec(), FruitGlass::Clear, TextOnGlass::Auto));
+    assert!(ink_is_dark(&spec(), FruitGlass::Tinted, TextOnGlass::Dark));
+    assert!(!ink_is_dark(&light, FruitGlass::Clear, TextOnGlass::Light));
+}
+
+/// The GPU's flare against this formula: `QUILL_FLARE_CAPTURE` names a
+/// `ready-fruit` capture made with `QUILL_FRUIT_CLOCK=3`, Solar, Calm and
+/// no glow scrim reaching the checked region (the right margin, where only
+/// the flare shows). Run by hand with `--ignored`.
+#[test]
+#[ignore]
+fn the_gpu_flare_matches_the_formula() {
+    let Ok(path) = std::env::var("QUILL_FLARE_CAPTURE") else {
+        return;
+    };
+    let capture = image::open(&path).expect("capture").to_rgba8();
+    let (w, h) = capture.dimensions();
+    let cpu = raster(&spec(), w, h, STILL_T);
+    let (mut sum, mut count, mut worst) = (0u64, 0u64, 0u8);
+    for y in (h / 4)..(h * 85 / 100) {
+        for x in (w * 93 / 100)..(w * 99 / 100) {
+            let gpu = capture.get_pixel(x, y).0;
+            let at = ((y * w + x) * 4) as usize;
+            let [b, g, r] = [cpu.bgra[at], cpu.bgra[at + 1], cpu.bgra[at + 2]];
+            for (a, c) in [(gpu[0], r), (gpu[1], g), (gpu[2], b)] {
+                let d = a.abs_diff(c);
+                sum += u64::from(d);
+                count += 1;
+                worst = worst.max(d);
+            }
+        }
+    }
+    let mean = sum as f64 / count as f64;
+    println!("mean {mean:.2}/255, worst {worst}/255 over {count} channels");
+    assert!(mean < 6.0, "mean {mean:.2}");
+}
+
+#[test]
+fn the_flare_clock_stays_within_one_period_and_steps_by_ticks() {
+    // Days of Lively motion: still inside one period after STILL_T, and two
+    // ticks apart are one tick of time apart.
+    let days = 6.0 * 24.0 * 3600.0;
+    for elapsed in [0.0, 59.9, 3600.5, days] {
+        let t = clock(elapsed, 2.2, 30);
+        assert!(
+            (STILL_T..STILL_T + FLARE_PERIOD_S).contains(&t),
+            "{elapsed}: {t}"
+        );
+    }
+    let a = clock(days, 2.2, 30);
+    let b = clock(days + 1.0 / (2.2 * 30.0), 2.2, 30);
+    let step = (b - a).rem_euclid(FLARE_PERIOD_S);
+    assert!((step - 1.0 / 30.0).abs() < 1e-3, "{step}");
+}

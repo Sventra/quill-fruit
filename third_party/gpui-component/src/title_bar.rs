@@ -48,15 +48,25 @@ pub struct TitleBar {
     style: StyleRefinement,
     children: SmallVec<[AnyElement; 1]>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
+    /// QUILL (Fruit design): the window buttons' resting ink, in place of
+    /// the theme's foreground (dark over a pale background).
+    control_ink: Option<Hsla>,
 }
 
 impl TitleBar {
+    /// QUILL (Fruit design): draw the window buttons in `ink` at rest.
+    pub fn control_ink(mut self, ink: Hsla) -> Self {
+        self.control_ink = Some(ink);
+        self
+    }
+
     /// Create a new TitleBar.
     pub fn new() -> Self {
         Self {
             style: StyleRefinement::default(),
             children: SmallVec::new(),
             on_close_window: None,
+            control_ink: None,
         }
     }
 
@@ -240,6 +250,7 @@ struct WindowControl {
     /// children to a rectangle, so the title bar's rounding does not reach
     /// the hover and active backgrounds.
     corner_radii: Corners<Pixels>,
+    ink: Option<Hsla>,
 }
 
 impl RenderOnce for WindowControl {
@@ -268,7 +279,7 @@ impl RenderOnce for WindowControl {
             .items_center()
             .rounded_tl(self.corner_radii.top_left)
             .rounded_tr(self.corner_radii.top_right)
-            .text_color(cx.theme().foreground)
+            .text_color(self.ink.unwrap_or(cx.theme().foreground))
             .hover(|style| style.bg(hover_bg).text_color(hover_fg))
             .active(|style| style.bg(active_bg).text_color(hover_fg))
             .when(is_windows, |this| {
@@ -332,6 +343,7 @@ struct WindowControls {
     /// edge of the title bar, its top-right radius at the right edge.
     corner_radii: Corners<Pixels>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
+    ink: Option<Hsla>,
 }
 
 impl RenderOnce for WindowControls {
@@ -382,6 +394,7 @@ impl RenderOnce for WindowControls {
                             WindowButton::Close => ControlIcon::close(self.on_close_window.clone()),
                         },
                         corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
+                        ink: self.ink,
                     }),
             )
     }
@@ -532,6 +545,7 @@ impl RenderOnce for TitleBar {
                         buttons: button_layout.left,
                         corner_radii: start_corner,
                         on_close_window: self.on_close_window.clone(),
+                        ink: self.control_ink,
                     })
                 })
                 .child(
@@ -568,6 +582,7 @@ impl RenderOnce for TitleBar {
                     buttons: button_layout.right,
                     corner_radii: end_corner,
                     on_close_window: self.on_close_window,
+                    ink: self.control_ink,
                 }),
         )
     }

@@ -813,7 +813,7 @@ impl QuillApp {
             .gap_2()
             .px_3()
             .py_2()
-            .bg(cx.theme().sidebar)
+            .bg(self.list_row_fill(cx))
             .map(|this| self.bar_frame(this, BarLine::Under, cx))
             .child(
                 Button::new("forum-topic-back")

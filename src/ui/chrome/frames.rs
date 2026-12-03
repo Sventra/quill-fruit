@@ -226,6 +226,9 @@ pub(super) fn pill<E: Styled + FluentBuilder>(
     theme: &Theme,
     glass: Option<&LensStyle>,
 ) -> E {
+    let this = this.when_some(crate::ui::fruit::card_ink(), |this, ink| {
+        this.text_color(ink)
+    });
     match glass {
         Some(lens) => lens_on(this, chrome, theme, lens),
         None => surface(this, chrome, theme, None)
@@ -243,7 +246,11 @@ pub(super) fn surface<E: Styled + FluentBuilder>(
     theme: &Theme,
     glass: Option<&LensStyle>,
 ) -> E {
-    let this = this.rounded(card_in(chrome.metrics, theme));
+    let this = this
+        .rounded(card_in(chrome.metrics, theme))
+        .when_some(crate::ui::fruit::card_ink(), |this, ink| {
+            this.text_color(ink)
+        });
     match glass {
         Some(_) => this,
         None => this.bg(theme.sidebar).map(|this| match chrome.edge {

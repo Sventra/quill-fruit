@@ -499,8 +499,32 @@ fn message_bubble_with_quote(
         .out_fill
         .filter(|_| row.outgoing && !look.plain && !bubbleless)
         .and_then(|fill| super::bubble_theme::gradient_layer(fill, look.joined_above));
+    // Fruit design: the flare, frosted, under the bubble's translucent fill.
+    let fill = super::chat_theme::bubble_fill(if row.outgoing {
+        look.outgoing_fill()
+    } else {
+        bg_bubble_incoming()
+    });
+    // Fruit design: the flare, frosted, under the bubble's translucent
+    // fill. Children paint over their parent's background, so with frost
+    // the fill is a layer of its own over it.
+    let frosted = super::fruit::bubble_radius()
+        .filter(|_| !look.plain && !bubbleless)
+        .and_then(|radius| {
+            let frost = super::fruit::frost::bubble_frost(radius)?;
+            let layer = div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(radius)
+                .bg(fill);
+            Some([frost, layer.into_any_element()])
+        });
+    let has_frost = frosted.is_some();
     let bubble_content = component::bubble::BubbleContent::new()
         .relative()
+        .children(frosted.into_iter().flatten())
         .children(gradient)
         // Where a delete's dust starts.
         .child(super::vanish::bubble_tracker(quill::ids::ChatMessage::new(
@@ -508,15 +532,19 @@ fn message_bubble_with_quote(
             quill::ids::MessageId(row.id as i64),
         )))
         .when(!look.plain && !bubbleless, |this| {
-            this.bg(if row.outgoing {
-                look.outgoing_fill()
+            this.bg(if has_frost {
+                gpui_kit::transparent_black()
             } else {
-                bg_bubble_incoming()
+                fill.into()
             })
         })
         .when(bubbleless, |this| {
             this.bg(gpui_kit::transparent_black()).border_0()
         })
+        .when_some(
+            super::fruit::bubble_radius().filter(|_| !look.plain && !bubbleless),
+            |this, radius| this.rounded(radius),
+        )
         .text_color(if look.plain {
             look.text
         } else if row.outgoing {
@@ -535,7 +563,9 @@ fn message_bubble_with_quote(
                     .id("sender")
                     .role(Role::Label)
                     .aria_label(sender.clone())
-                    .when(media_led, |this| this.px_2().pt_1())
+                    .when(media_led, |this| {
+                        this.px(super::fruit::media_text_inset()).pt_1()
+                    })
                     .pb_0p5()
                     .text_size(look.font * 0.93)
                     .font_weight(FontWeight::SEMIBOLD)
@@ -606,7 +636,11 @@ fn message_bubble_with_quote(
             None => this,
         })
         .when_some(bottom_bar, |this, bar| {
-            this.child(div().when(media_led, |bar| bar.px_2()).child(bar))
+            this.child(
+                div()
+                    .when(media_led, |bar| bar.px(super::fruit::media_text_inset()))
+                    .child(bar),
+            )
         });
     let mut bubble = component::bubble::Bubble::new()
         .alignment(alignment)

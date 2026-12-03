@@ -343,7 +343,7 @@ pub(crate) struct ComposerUi {
     pub(super) draft_load: DraftLoad,
     /// What the compose field's placeholder was last built from
     /// (`sync_composer_placeholder`): the facts and the language.
-    pub(super) placeholder_shown: Option<(quill::composer::PlaceholderFacts, usize)>,
+    pub(super) placeholder_shown: Option<(quill::composer::PlaceholderFacts, usize, bool)>,
     /// Files being dragged over the conversation, and what they hold
     /// (`drop_zones`), or a demo's fixed drop-zone state (no real drag in
     /// a screenshot).

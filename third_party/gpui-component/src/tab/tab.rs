@@ -575,6 +575,9 @@ pub struct Tab {
     pub(super) bar_radius: Option<Pixels>,
     /// Whether a [`TabVariant::Folder`] tab draws the divider after it.
     pub(super) separator: bool,
+    /// QUILL (Fruit design): the fill an unselected tab rests on, in place
+    /// of its variant's (a row of filled chips).
+    idle_fill: Option<Hsla>,
     /// Whether the [`super::TabBar`] reports the pointer over this tab. Kept
     /// there rather than in a hover group, which would replace the caller's.
     pub(super) hovered: bool,
@@ -630,6 +633,7 @@ impl Default for Tab {
             glass_selection: false,
             bar_radius: None,
             separator: false,
+            idle_fill: None,
             hovered: false,
             prefix: None,
             suffix: None,
@@ -645,6 +649,13 @@ impl Tab {
     /// Create a new tab with a label.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// QUILL (Fruit design): rest on `fill` while unselected, in place of
+    /// the variant's own.
+    pub fn idle_fill(mut self, fill: Hsla) -> Self {
+        self.idle_fill = Some(fill);
+        self
     }
 
     /// Set label for the tab.
@@ -798,6 +809,9 @@ impl RenderOnce for Tab {
         let mut hover_style = self.variant.hovered(self.selected, cx);
         if self.disabled {
             hover_style = self.variant.disabled(self.selected, cx);
+        }
+        if let Some(fill) = self.idle_fill {
+            normal_style.bg = fill.into();
         }
         // QUILL (glass effects): a glass pill is clear, not the accent fill.
         if self.glass_selection && self.variant == TabVariant::Pill {

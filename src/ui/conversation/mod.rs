@@ -11,6 +11,9 @@ use super::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Textarea;
+
+/// The avatar leading Fruit's title capsule (the mockup's 36 pt).
+const FRUIT_HEADER_AVATAR: f32 = 36.;
 use gpui_kit::component::message_scroller::MessageScroller;
 use gpui_kit::component::*;
 use gpui_kit::gpui::StyleRefinement;
@@ -274,6 +277,24 @@ impl QuillApp {
                 self.bot_verify_icon_path(chat)
             })
         };
+        // Fruit's title capsule leads with the chat's avatar (the mockup's
+        // header); threads and Saved views keep their back button alone.
+        let fruit_avatar =
+            (self.fruit_header_capsules() && thread_header.is_none() && saved_header.is_none())
+                .then(|| {
+                    let roots = self.media_display_roots();
+                    let photo = actions
+                        .and_then(|(chat_id, _, _, _)| self.session()?.chat_photo_path(chat_id))
+                        .and_then(|path| quill::local_path::sandboxed_display_path(path, &roots));
+                    div()
+                        .flex_none()
+                        .child(crate::ui::chat_row::chat_avatar(
+                            &title_text,
+                            photo.as_deref(),
+                            FRUIT_HEADER_AVATAR,
+                        ))
+                        .into_any_element()
+                });
         let identity = self.conversation_identity(
             header_view::HeaderIdentity {
                 title: title_text,
@@ -290,11 +311,15 @@ impl QuillApp {
         let can_call = private_user.is_some_and(|user_id| {
             session.is_some_and(|s| Self::can_start_secret_chat_with(s, user_id))
         });
+        // Fruit design: the title and the actions are capsules of their own.
+        let capsules = self.fruit_header_capsules();
         let header = div()
             .id("conversation-header")
-            .px(px(self.density().header_inset_x))
-            .py(px(self.density().header_inset_y))
-            .map(|this| self.header_frame(this, cx))
+            .when(!capsules, |this| {
+                this.px(px(self.density().header_inset_x))
+                    .py(px(self.density().header_inset_y))
+                    .map(|this| self.header_frame(this, cx))
+            })
             .flex()
             .items_center()
             .justify_between()
@@ -307,7 +332,19 @@ impl QuillApp {
                     .items_center()
                     .gap_1()
                     .min_w_0()
-                    .children(self.sidebar_toggle_button(cx))
+                    .when(capsules, |this| {
+                        self.capsule_frame(
+                            this.flex_none()
+                                .max_w(relative(0.7))
+                                .debug_selector(|| "fruit-title-capsule".into())
+                                .p_1()
+                                .pr_4(),
+                            cx,
+                        )
+                    })
+                    .when(!capsules, |this| {
+                        this.children(self.sidebar_toggle_button(cx))
+                    })
                     .when(thread_header.is_some(), |this| {
                         this.child(self.thread_back_button(cx))
                     })
@@ -320,16 +357,34 @@ impl QuillApp {
                                 .or_else(|| self.chat_back_button(cx)),
                         )
                     })
+                    .children(fruit_avatar)
                     .child(identity),
             )
             .when(actions.is_some(), |this| {
-                this.child(self.conversation_header_actions(
+                let buttons = self.conversation_header_actions(
                     chat_id,
                     thread_header.as_ref(),
                     private_user.filter(|_| can_call),
                     info_target,
                     cx,
-                ))
+                );
+                if capsules {
+                    this.child(
+                        self.capsule_frame(
+                            div()
+                                .debug_selector(|| "fruit-actions-capsule".into())
+                                .px_1()
+                                .py_0p5()
+                                .flex()
+                                .items_center()
+                                .child(buttons)
+                                .children(self.sidebar_toggle_button(cx)),
+                            cx,
+                        ),
+                    )
+                } else {
+                    this.child(buttons)
+                }
             });
         self.with_selection_bar(chat_id, header, cx)
     }

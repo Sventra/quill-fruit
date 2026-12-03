@@ -10,13 +10,17 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 /// A titled group of rows on an outlined surface (the fill is too close to
-/// the page in dark themes).
+/// the page in dark themes). Under Fruit, Apple's inset grouped list: a
+/// filled cell on the page, no outline (its grounds are apart enough).
 pub(in crate::ui) fn group(
     title: Option<&'static str>,
     rows: impl IntoIterator<Item = AnyElement>,
 ) -> GroupBox {
     GroupBox::new()
-        .outline()
+        .map(|this| match crate::ui::fruit::is_on() {
+            true => this.fill(),
+            false => this.outline(),
+        })
         .content_style(StyleRefinement::default().p_1().gap_0())
         .when_some(title, |this, title| this.title(title))
         .children(rows)

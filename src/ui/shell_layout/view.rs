@@ -234,7 +234,8 @@ impl QuillApp {
             })
             .children(forum)
             .when(layout.chat, |this| {
-                this.child(self.chat_switch_slot(window, cx))
+                let slot = self.chat_switch_slot(window, cx);
+                this.child(self.fruit_chat_pane(slot, gutter, cx))
             })
             .children(panels)
             .children(peek)

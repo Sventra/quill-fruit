@@ -534,12 +534,24 @@ impl QuillApp {
                             this.open_search_ui(window, cx);
                         }
                     }))
-                    .child(crate::ui::chrome::list_parts::search_field(
-                        Textarea::new(&self.search_ui.input)
-                            .aria_label(tr(keys::Q_CHAT_SEARCH))
-                            .h(px(self.row_density().search_field)),
-                        self.chrome_metrics(),
-                    )),
+                    .map(|this| match self.fruit_large_title_shown() {
+                        // Fruit: the mockup's capsule, a white wash with
+                        // the magnifier inside and no outline.
+                        true => this.child(
+                            self.fruit_search_capsule(
+                                Textarea::new(&self.search_ui.input)
+                                    .aria_label(tr(keys::Q_CHAT_SEARCH))
+                                    .h(px(self.row_density().search_field)),
+                                cx,
+                            ),
+                        ),
+                        false => this.child(crate::ui::chrome::list_parts::search_field(
+                            Textarea::new(&self.search_ui.input)
+                                .aria_label(tr(keys::Q_CHAT_SEARCH))
+                                .h(px(self.row_density().search_field)),
+                            self.chrome_metrics(),
+                        )),
+                    }),
             )
             .children(story_stack)
             .when(self.search_is_open(), |this| {

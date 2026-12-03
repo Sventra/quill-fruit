@@ -266,3 +266,45 @@ fn the_contrast_arithmetic_matches_wcag() {
     };
     assert!((contrast(black, white) - 21.0).abs() < 0.01);
 }
+
+#[test]
+fn fruit_tinted_is_the_mockups_tint_and_clear_is_lighter_than_the_card() {
+    use gpui_kit::LensMaterial;
+    use quill::fruit::FruitGlass;
+    let colors = gpui_kit::component::theme::ThemeColor::default();
+    let card = super::recipe(GlassRole::Card, &colors, &GlassTuning::default());
+    let frost = |style: &gpui_kit::LensStyle| match style.material {
+        LensMaterial::Clear { frost, .. } => frost,
+        _ => f32::NAN,
+    };
+    let tinted = super::fruit(card, GlassRole::Card, FruitGlass::Tinted);
+    let clear = super::fruit(card, GlassRole::Card, FruitGlass::Clear);
+    // The mockup's pane: rgba(18,14,30,.42).
+    assert!((frost(&tinted) - 0.42).abs() < 1e-6);
+    assert!(frost(&clear) < frost(&card));
+    // Menus hold their text with a deeper frost.
+    let menu = super::recipe(GlassRole::Menu, &colors, &GlassTuning::default());
+    assert!(frost(&super::fruit(menu, GlassRole::Menu, FruitGlass::Tinted)) >= 0.7);
+    // A lit row is a white wash, in either glass.
+    let lit = super::recipe(GlassRole::Highlight, &colors, &GlassTuning::default());
+    for glass in [FruitGlass::Tinted, FruitGlass::Clear] {
+        let row = super::fruit(lit, GlassRole::Highlight, glass);
+        assert_eq!(
+            row.color,
+            gpui_kit::Rgba {
+                r: 1.,
+                g: 1.,
+                b: 1.,
+                a: 1.
+            }
+            .into()
+        );
+        assert!((frost(&row) - 0.15).abs() < 1e-6);
+    }
+    // Media glass keeps its own frost.
+    let media = super::recipe(GlassRole::MediaText, &colors, &GlassTuning::default());
+    assert_eq!(
+        super::fruit(media, GlassRole::MediaText, FruitGlass::Clear),
+        media
+    );
+}

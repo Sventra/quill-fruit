@@ -686,7 +686,11 @@ pub(in crate::ui) fn session_history_row(
         };
     let caption_below_el = caption_below_el.map(|caption| {
         if media_led {
-            div().px_2().py_1().child(caption).into_any_element()
+            div()
+                .px(crate::ui::fruit::media_text_inset())
+                .py_1()
+                .child(caption)
+                .into_any_element()
         } else {
             caption
         }
@@ -730,13 +734,27 @@ pub(in crate::ui) fn session_history_row(
             .when_some(caption_below_el, |this, el| this.child(el))
             .when_some(fact_check, |this, block| this.child(block))
             .when_some(self_destruct_badge, |this, badge| {
-                this.child(badge.when(media_led, |badge| badge.px_2()))
+                this.child(badge.when(media_led, |badge| {
+                    badge.px(crate::ui::fruit::media_text_inset())
+                }))
             })
             .when_some(auto_delete_chip, |this, chip| {
-                this.child(chip.when(media_led, |chip| chip.px_2()))
+                this.child(chip.when(media_led, |chip| {
+                    chip.px(crate::ui::fruit::media_text_inset())
+                }))
             })
             .when_some(keyboard, |this, keyboard| this.child(keyboard))
-            .when_some(chip_row, |this, chips| this.child(chips))
+            // Under media the reactions row (with the time) keeps the
+            // caption's inset, off the picture and the bubble's edge.
+            .when_some(chip_row, |this, chips| {
+                this.child(
+                    div()
+                        .when(media_led, |row| {
+                            row.px(crate::ui::fruit::media_text_inset()).pt_1p5().pb_2()
+                        })
+                        .child(chips),
+                )
+            })
             .into_any_element(),
     )
     .filter(|_| !extra_is_empty);

@@ -305,3 +305,9 @@ instances, the gamma write is a function of its own, and
 (a lost device counts at once and its recovery again). The pool lives in
 `WgpuResources`, so recovery drops it. `src/shaders.wgsl`: bit 2 of the
 polychrome flags divides the sample by its alpha.
+
+The flare (`FlareQuad`, 2026-12): `src/shaders_flare.wgsl` and
+`src/wgpu_renderer/flare.rs`, a pipeline built inside error scopes on the
+first frame with a flare, its instances in the frame's storage buffer
+(`write_lens_storage`, now shared with it). The texture instance transport
+and snapshot passes draw no flare.

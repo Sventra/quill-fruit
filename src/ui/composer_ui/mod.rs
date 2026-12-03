@@ -386,8 +386,13 @@ impl QuillApp {
         // (`updateAttachmentMenuBots`, filtered like tdesktop's
         // `PeerMatchesTypes`).
         let attach_bots = self.attachment_menu_bots_for_open_chat();
+        // Fruit: Apple's round "+" for attachments.
+        let icon = match self.fruit_header_capsules() {
+            true => IconName::Plus,
+            false => IconName::Paperclip,
+        };
         Button::new("composer-attach")
-            .icon(IconName::Paperclip)
+            .icon(icon)
             .ghost()
             .tooltip(tr(keys::Q_CHAT_ATTACH))
             .accessibility_label(tr(keys::Q_CHAT_ATTACH))

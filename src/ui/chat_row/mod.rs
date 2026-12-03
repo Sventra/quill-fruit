@@ -356,6 +356,8 @@ pub(super) fn session_chat_row(
             cx.theme(),
         ),
     };
+    // Fruit design: dark text where the row sits over light glass.
+    let ink = crate::ui::fruit::ink::row_ink_of(id.0, ink);
     let muted_fg = ink.secondary;
     let stamp = match promotion.as_ref() {
         Some(badge) => Some((RowStatusIcon::None, badge.label.clone())),
@@ -508,6 +510,7 @@ pub(super) fn session_chat_row(
         })
         .bg(ink.fill)
         .when_some(ink.title, |this, title| this.text_color(title))
+        .children(crate::ui::fruit::ink::row_probe(id.0))
         .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
             // Slice CL3: in multi-select mode a row click toggles the
             // check instead of opening the chat.

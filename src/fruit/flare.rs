@@ -151,6 +151,72 @@ pub fn strip_scrim_alpha(spec: &FlareSpec) -> f32 {
         .unwrap_or(1.0)
 }
 
+/// A message bubble's opacity: `wanted`, or with `keep_readable` the
+/// least above it (in steps of 0.05) at which white text holds
+/// [`STRIP_CONTRAST`] over the brightest colour a bubble can sit on (Blush
+/// to Night: Sky lies under the header or the composer), seen through a
+/// bubble of `fill`.
+pub fn bubble_alpha(spec: &FlareSpec, fill: u32, wanted: f32, keep_readable: bool) -> f32 {
+    let wanted = wanted.clamp(0.0, 1.0);
+    if !keep_readable {
+        return wanted;
+    }
+    let [_, behind @ ..] = spec.colors;
+    let fill = channels(fill);
+    let reads = |alpha: f32| {
+        behind.iter().all(|rgb| {
+            let bg = channels(*rgb);
+            let mixed = [0, 1, 2].map(|i| {
+                fill.get(i).copied().unwrap_or(0.0) * alpha
+                    + bg.get(i).copied().unwrap_or(0.0) * (1.0 - alpha)
+            });
+            1.05 / (luminance(mixed) + 0.05) >= STRIP_CONTRAST
+        })
+    };
+    if reads(wanted) {
+        return wanted;
+    }
+    (0..=20)
+        .map(|step| step as f32 * 0.05)
+        .find(|alpha| *alpha >= wanted && reads(*alpha))
+        .unwrap_or(1.0)
+}
+
+/// Whether text on Fruit's glass cards is dark. Light and Dark are the
+/// person's fixed choice; Auto is dark only over Clear glass when the
+/// palette is light on the whole (Tinted glass is a deep frost: white text
+/// always reads there). One ink per card, so it never flickers.
+pub fn ink_is_dark(
+    spec: &FlareSpec,
+    glass: super::prefs::FruitGlass,
+    text: super::prefs::TextOnGlass,
+) -> bool {
+    use super::prefs::{FruitGlass, TextOnGlass};
+    match (text, glass) {
+        (TextOnGlass::Dark, _) => true,
+        (TextOnGlass::Light, _) | (TextOnGlass::Auto, FruitGlass::Tinted) => false,
+        (TextOnGlass::Auto, FruitGlass::Clear) => {
+            // The colour under the middle of a full-height card: the bands
+            // take about 20, 10, 15, 15 and 40% of the height.
+            let [_, _, _, pulse, _] = spec.colors;
+            // Dark text wins once that backdrop is brighter than the point
+            // where black and white text have equal contrast.
+            luminance(channels(pulse)) > 0.18
+        }
+    }
+}
+
+/// The flare's clock after `elapsed` seconds of motion at `speed`, stepped
+/// to ticks of `fps` and wrapped to one period after [`STILL_T`]. Worked
+/// out in f64, so hours of motion keep it exact; the shaders' grain hashes
+/// the time and turns blocky once it reaches the thousands in f32.
+pub fn clock(elapsed: f64, speed: f32, fps: u32) -> f32 {
+    let fps = f64::from(fps.max(1));
+    let tick = (elapsed * f64::from(speed) * fps).floor();
+    let t = (tick / fps).rem_euclid(f64::from(FLARE_PERIOD_S));
+    STILL_T + t as f32
+}
+
 /// The flare's field at `uv` (`uv.1` is 0 at the edge the glow comes from),
 /// for an area `aspect` times as wide as it is tall, at time `t`.
 pub fn field(spec: &FlareSpec, uv: (f32, f32), aspect: f32, t: f32) -> Field {

@@ -17,6 +17,14 @@ use quill::layout_style::{Chrome, FLOATING, LayoutStyle};
 use quill::settings::{AutoNight, ThemeChoice};
 
 fn new_app(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestContext) {
+    new_app_sized(cx, width, 2600.)
+}
+
+fn new_app_sized(
+    cx: &mut TestAppContext,
+    width: f32,
+    height: f32,
+) -> (Entity<QuillApp>, VisualTestContext) {
     quill::settings::use_isolated_app_root(quill::scratch::process_dir("quill-fruit-ui"));
     cx.update(gpui_kit::init);
     cx.update(bind_keys);
@@ -24,7 +32,7 @@ fn new_app(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTest
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
     let demo = ScreenshotDemo::named("ready-chats");
-    let handle = cx.open_window(size(px(width), px(2600.)), move |window, cx| {
+    let handle = cx.open_window(size(px(width), px(height)), move |window, cx| {
         let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
         *slot_in.borrow_mut() = Some(view.clone());
         let shell = cx.new(|_| QuillShell::new(view));
@@ -398,4 +406,192 @@ fn the_title_strip_gets_a_scrim_over_a_pale_sky(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(vcx.debug_bounds("fruit-strip-scrim").is_none());
+}
+
+#[gpui_kit::test]
+fn bubbles_take_fruits_opacity_and_go_back_when_off(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-bubbles");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    let alpha = || crate::ui::chat_theme::bubble_fill(gpui_kit::rgb(0x2d333b)).a;
+    assert_eq!(alpha(), 1.0);
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.bubble_pct = 40;
+            a.fruit.keep_readable = false;
+        });
+    });
+    frames(vcx);
+    assert!((alpha() - 0.4).abs() < 1e-6);
+    set_fruit(&app, vcx, false);
+    assert_eq!(alpha(), 1.0);
+}
+
+#[gpui_kit::test]
+fn dark_text_on_glass_sets_the_card_ink(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-ink");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    assert_eq!(super::card_ink(), None);
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.text = quill::fruit::TextOnGlass::Dark;
+        });
+    });
+    frames(vcx);
+    assert!(super::card_ink().is_some());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.text = quill::fruit::TextOnGlass::Light);
+    });
+    frames(vcx);
+    assert_eq!(super::card_ink(), None);
+    set_fruit(&app, vcx, false);
+    assert_eq!(super::card_ink(), None);
+}
+
+#[gpui_kit::test]
+fn paned_puts_the_conversation_in_its_own_pane(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-paned");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    assert!(vcx.debug_bounds("fruit-chat-pane").is_none());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.layout = quill::fruit::FruitLayout::Paned);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-chat-pane").is_some());
+    set_fruit(&app, vcx, false);
+    assert!(vcx.debug_bounds("fruit-chat-pane").is_none());
+}
+
+#[gpui_kit::test]
+fn fruit_titles_the_list_and_rounds_the_bubbles(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-chrome");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    assert!(vcx.debug_bounds("fruit-large-title").is_none());
+    assert_eq!(super::bubble_radius(), None);
+    set_fruit(&app, vcx, true);
+    assert!(vcx.debug_bounds("fruit-large-title").is_some());
+    assert!(super::bubble_radius().is_some());
+    set_fruit(&app, vcx, false);
+    assert!(vcx.debug_bounds("fruit-large-title").is_none());
+    assert_eq!(super::bubble_radius(), None);
+}
+
+#[gpui_kit::test]
+fn every_look_option_has_its_row(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-options");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    for row in [
+        "fruit-layout",
+        "fruit-glass",
+        "fruit-text",
+        "fruit-keep-readable",
+        "fruit-motion",
+        "fruit-bubbles",
+    ] {
+        assert!(vcx.debug_bounds(row).is_some(), "{row}");
+    }
+    assert!(vcx.debug_bounds("fruit-match-glass").is_none());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.layout = quill::fruit::FruitLayout::Paned);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-match-glass").is_some());
+    click(vcx, "fruit-match-glass");
+    assert!(QuillApp::load_appearance().fruit.match_glass);
+}
+
+#[gpui_kit::test]
+fn the_flare_moves_unless_motion_is_off(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-motion");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.motion = Some(quill::fruit::FruitMotion::Calm);
+        });
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-motion").is_some());
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.motion = Some(quill::fruit::FruitMotion::Off)
+        });
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("fruit-motion").is_none());
+}
+
+#[gpui_kit::test]
+fn open_fruit_floats_the_header_and_composer_as_capsules(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-capsules");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    let capsules = [
+        "fruit-title-capsule",
+        "fruit-actions-capsule",
+        "fruit-composer-capsule",
+        "fruit-send-capsule",
+    ];
+    for capsule in capsules {
+        assert!(vcx.debug_bounds(capsule).is_none(), "{capsule}");
+    }
+    set_fruit(&app, vcx, true);
+    for capsule in capsules {
+        assert!(vcx.debug_bounds(capsule).is_some(), "{capsule}");
+    }
+    // Paned keeps the header and composer inside the pane.
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.layout = quill::fruit::FruitLayout::Paned);
+    });
+    frames(vcx);
+    for capsule in capsules {
+        assert!(vcx.debug_bounds(capsule).is_none(), "{capsule}");
+    }
+}
+
+#[gpui_kit::test]
+fn clear_glass_inks_or_shades_rows_over_light_flare(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-row-ink");
+    // A window as tall as a real one: the rows span the sky and the night.
+    let (app, mut vcx) = new_app_sized(cx, 1200., 800.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.fruit.enabled = true;
+            a.fruit.glass = quill::fruit::FruitGlass::Clear;
+            a.fruit.motion = Some(quill::fruit::FruitMotion::Off);
+        });
+    });
+    frames(vcx);
+    frames(vcx);
+    // Solar's rows sit below the sky: light text, shaded where the flare's
+    // brightest moment is too light for it.
+    let (dark, shaded) = super::ink::settled();
+    assert!(dark + shaded > 0, "{dark} dark, {shaded} shaded");
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.fruit.glass = quill::fruit::FruitGlass::Tinted);
+    });
+    frames(vcx);
+    frames(vcx);
+    assert_eq!(super::ink::settled(), (0, 0));
+}
+
+#[gpui_kit::test]
+fn the_frost_slider_is_in_the_section(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-frost");
+    let (app, mut vcx) = new_app(cx, 1200.);
+    let vcx = &mut vcx;
+    set_fruit(&app, vcx, true);
+    open_appearance(&app, vcx);
+    assert!(vcx.debug_bounds("fruit-frost").is_some());
 }

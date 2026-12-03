@@ -346,3 +346,8 @@ The rules for a `CAMetalDisplayLink`'s own drawables (`drawables.rs`,
 `owes_present`) went with that link (`docs/decisions/view-display-link.md`):
 every frame asks the layer, so glass swaps a framebuffer-only drawable for
 the layer's next one, and a drawable in the wrong format likewise.
+
+The flare (`FlareQuad`, 2026-12): `flare_vertex` and `flare_fragment` in
+`src/shaders.metal`, `FlareQuad` and `FlareInputIndex` exported by
+`build.rs`, and a pipeline beside the underlines' in both the 8-bit and the
+extended-range drawable sets.

@@ -658,6 +658,7 @@ impl RenderOnce for Button {
         let hover_group_held = self.hover_group_held;
         let (border_corners, border_edges) =
             super::logical_corners_edges(self.border_corners, self.border_edges, cx);
+        let icon_only = self.icon.is_some() && self.label.is_none() && self.children.is_empty();
         let mut base = self.base;
         let children = self.children;
         let instance_style = base.style().clone();
@@ -687,6 +688,10 @@ impl RenderOnce for Button {
         let is_focused = focus_handle.is_focused(window);
 
         let rounding = match self.rounded {
+            // QUILL (Fruit design): a round icon button.
+            ButtonRounded::Medium if cx.theme().round_icon_buttons && icon_only => {
+                cx.theme().radius_full()
+            }
             ButtonRounded::Small => cx.theme().radius * 0.5,
             ButtonRounded::Medium => cx.theme().radius,
             ButtonRounded::Large => cx.theme().radius * 2.0,

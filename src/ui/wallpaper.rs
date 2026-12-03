@@ -345,19 +345,31 @@ pub(super) fn history_backdrop<T: Styled + ParentElement>(
 impl QuillApp {
     /// Floating's wallpaper as a layer under the whole window, title strip
     /// included; `None` in Classic, where the history draws its own.
-    pub(super) fn window_backdrop_layer(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn window_backdrop_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         match self.wallpaper_seat() {
-            WallpaperSeat::History => None,
-            WallpaperSeat::Window => Some(
-                self.paint_window_backdrop(div().absolute().top_0().left_0().size_full(), cx)
+            WallpaperSeat::History => {
+                // No flare behind the cards: nothing for bubbles to frost.
+                super::fruit::frost::note_drawn(None, 0.0);
+                None
+            }
+            WallpaperSeat::Window => {
+                let motion = self.fruit_motion_layer(cx);
+                Some(
+                    self.paint_window_backdrop(
+                        div().absolute().top_0().left_0().size_full(),
+                        motion,
+                        cx,
+                    )
                     .into_any_element(),
-            ),
+                )
+            }
         }
     }
 
     pub(super) fn paint_window_backdrop<T: Styled + ParentElement>(
         &self,
         this: T,
+        motion: Option<AnyElement>,
         cx: &Context<Self>,
     ) -> T {
         let WallpaperSeat::Window = self.wallpaper_seat() else {
@@ -369,13 +381,19 @@ impl QuillApp {
             look.wallpaper.as_ref(),
             look.dimming,
             Slot::Window(cx.entity_id()),
-        );
+        )
+        .children(motion);
         // Fruit design's flare runs under the title strip, and its sky is
         // pale: a band of black just dark enough for the strip's white
         // labels and window buttons, fading out below the strip.
         let quill::fruit::FruitLook::On(spec) = self.fruit_look() else {
             return painted;
         };
+        // Over the cards the strip is bare (no labels), so the flare runs
+        // clean to the window's top edge.
+        if self.fruit_large_title_shown() {
+            return painted;
+        }
         let alpha = quill::fruit::flare::strip_scrim_alpha(&spec);
         if alpha <= 0. {
             return painted;

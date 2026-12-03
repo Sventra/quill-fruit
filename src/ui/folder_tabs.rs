@@ -429,22 +429,31 @@ impl QuillApp {
         let premium = self.session().is_some_and(|s| s.my_is_premium());
         // The selected tab sits on a solid accent pill in Floating unless
         // the pill is glass.
+        // Fruit: the mockup's chips, a white wash each and the chosen one
+        // on the accent, whatever the glass.
+        let fruit = self.fruit_large_title_shown();
         let accent_pill = super::chrome::list_parts::folder_tabs_pill(self.chrome_metrics())
-            && !super::glass::look(cx).is_glass();
+            && (fruit || !super::glass::look(cx).is_glass());
         let tabs: Vec<Tab> = slots
             .iter()
             .enumerate()
             .map(|(ix, slot)| {
                 let on_accent = accent_pill && ix == selected;
                 folder_tab(slot, on_accent, show_icon, show_text, premium, &weak, cx)
+                    .when(fruit && ix != selected, |tab| {
+                        tab.idle_fill(super::fruit::fill(super::fruit::FILL_CHIP))
+                    })
             })
             .collect();
         let kinds: Vec<FolderSlotKind> = slots.iter().map(|s| s.kind).collect();
         let bar = TabBar::new("folder-tabs")
             .children(tabs)
             .selected_index(selected);
-        super::chrome::list_parts::folder_tabs(bar, self.chrome_metrics())
-            .with_size(self.control_size())
+        let bar = match fruit {
+            true => bar.pill(),
+            false => super::chrome::list_parts::folder_tabs(bar, self.chrome_metrics()),
+        };
+        bar.with_size(self.control_size())
             .max_width(px(140.))
             .track_scroll(scroll)
             .w_full()

@@ -10,6 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use quill::contacts_index::{
     self as index, BAR_APPROACH, BAR_WIDTH, ListItem, SortMode, fisheye_scale, section_stops,
@@ -158,13 +159,16 @@ impl QuillApp {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .child(
-                        div().flex_1().child(
-                            Textarea::new(&self.chat_list.global.contacts_search)
-                                .aria_label(tr(keys::Q_CHATLIST_SEARCH_CONTACTS))
-                                .h(px(40.)),
-                        ),
-                    )
+                    .child(div().flex_1().map(|this| {
+                        let field = Textarea::new(&self.chat_list.global.contacts_search)
+                            .aria_label(tr(keys::Q_CHATLIST_SEARCH_CONTACTS))
+                            .h(px(self.row_density().search_field));
+                        // Fruit: the chat list's search capsule.
+                        match self.fruit_large_title_shown() {
+                            true => this.child(self.fruit_search_capsule(field, cx)),
+                            false => this.child(field.h(px(40.))),
+                        }
+                    }))
                     .child(
                         Button::new("contacts-sort")
                             .icon(match sort {

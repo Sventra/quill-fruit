@@ -211,8 +211,8 @@ fn layouts(source: &str) -> Vec<(String, usize, usize)> {
 #[test]
 fn shader_layouts_match_the_rust_structs() {
     use gpui_kit::{
-        BackdropLens, MonochromeSprite, PathPaint, PolychromeSprite, Shadow, SubpixelSprite,
-        Underline,
+        BackdropLens, FlareQuad, MonochromeSprite, PathPaint, PolychromeSprite, Shadow,
+        SubpixelSprite, Underline,
     };
     use std::mem::{offset_of, size_of};
     let rust = |name: &str| -> Option<(usize, usize)> {
@@ -237,6 +237,7 @@ fn shader_layouts_match_the_rust_structs() {
                 size_of::<BackdropLens>(),
                 offset_of!(BackdropLens, content_mask),
             ),
+            "FlareQuad" => (size_of::<FlareQuad>(), offset_of!(FlareQuad, content_mask)),
             _ => return None,
         })
     };
@@ -244,7 +245,7 @@ fn shader_layouts_match_the_rust_structs() {
         (
             "shaders.metal",
             include_str!("../../third_party/gpui-pre-apple/src/shaders.metal"),
-            7,
+            8,
         ),
         (
             "shaders.wgsl",
@@ -267,6 +268,11 @@ fn shader_layouts_match_the_rust_structs() {
             1,
         ),
         (
+            "shaders_flare.wgsl",
+            include_str!("../../third_party/gpui-pre-wgpu/src/shaders_flare.wgsl"),
+            1,
+        ),
+        (
             "shaders.hlsl",
             include_str!("../../third_party/gpui-pre-windows/src/shaders.hlsl"),
             7,
@@ -274,6 +280,11 @@ fn shader_layouts_match_the_rust_structs() {
         (
             "shaders_lens.hlsl",
             include_str!("../../third_party/gpui-pre-windows/src/shaders_lens.hlsl"),
+            1,
+        ),
+        (
+            "shaders_flare.hlsl",
+            include_str!("../../third_party/gpui-pre-windows/src/shaders_flare.hlsl"),
             1,
         ),
     ];

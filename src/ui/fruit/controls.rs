@@ -19,15 +19,33 @@ use quill::fruit::FruitPrefs;
 pub(in crate::ui) enum FruitDial {
     Strength,
     Grain,
+    Bubbles,
+    Frost,
 }
 
 impl FruitDial {
-    pub(super) const ALL: [FruitDial; 2] = [FruitDial::Strength, FruitDial::Grain];
+    pub(super) const ALL: [FruitDial; 4] = [
+        FruitDial::Strength,
+        FruitDial::Grain,
+        FruitDial::Bubbles,
+        FruitDial::Frost,
+    ];
+
+    /// The slider's range, percent.
+    fn range(self) -> (f32, f32) {
+        match self {
+            FruitDial::Strength | FruitDial::Grain => (0., 200.),
+            FruitDial::Bubbles => (15., 100.),
+            FruitDial::Frost => (0., 100.),
+        }
+    }
 
     pub(super) fn pct(self, prefs: &FruitPrefs) -> u16 {
         match self {
             FruitDial::Strength => prefs.flare_pct.min(200),
             FruitDial::Grain => prefs.grain_pct.min(200),
+            FruitDial::Bubbles => prefs.bubble_pct.clamp(15, 100),
+            FruitDial::Frost => prefs.frost_pct.min(100),
         }
     }
 
@@ -41,13 +59,21 @@ impl FruitDial {
                 grain_pct: pct,
                 ..prefs
             },
+            FruitDial::Bubbles => FruitPrefs {
+                bubble_pct: pct.clamp(15, 100),
+                ..prefs
+            },
+            FruitDial::Frost => FruitPrefs {
+                frost_pct: pct.min(100),
+                ..prefs
+            },
         }
     }
 }
 
 /// The sliders, and the strengths they were built from.
 pub(super) struct FruitSliders {
-    built_from: (u16, u16),
+    built_from: (u16, u16, u16, u16),
     pub(super) dials: Vec<(FruitDial, Entity<SliderState>)>,
 }
 
@@ -58,8 +84,13 @@ pub(in crate::ui) struct FruitControls {
     pub(super) pickers: Option<Vec<Entity<ColorPickerState>>>,
 }
 
-fn strengths(prefs: &FruitPrefs) -> (u16, u16) {
-    (FruitDial::Strength.pct(prefs), FruitDial::Grain.pct(prefs))
+fn strengths(prefs: &FruitPrefs) -> (u16, u16, u16, u16) {
+    (
+        FruitDial::Strength.pct(prefs),
+        FruitDial::Grain.pct(prefs),
+        FruitDial::Bubbles.pct(prefs),
+        FruitDial::Frost.pct(prefs),
+    )
 }
 
 fn to_rgb(color: Hsla) -> u32 {
@@ -86,14 +117,15 @@ impl QuillApp {
             .map(|dial| {
                 let slider = cx.new(|_| {
                     SliderState::new()
-                        .min(0.)
-                        .max(200.)
+                        .min(dial.range().0)
+                        .max(dial.range().1)
                         .step(5.)
                         .default_value(f32::from(dial.pct(&fruit)))
                 });
                 cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
                     if let SliderEvent::Release(value) = event {
-                        let pct = value.end().round().clamp(0., 200.) as u16;
+                        let (low, high) = dial.range();
+                        let pct = value.end().round().clamp(low, high) as u16;
                         let fruit = dial.with(this.appearance.fruit, pct);
                         // The sliders already show it: keep them (and the
                         // keyboard focus on them) rather than build new ones.

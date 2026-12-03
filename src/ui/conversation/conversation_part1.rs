@@ -5,6 +5,12 @@ use crate::ui::chrome::bars::BarLine;
 use crate::ui::chrome::frame::ConversationFrame;
 use quill::lang::{keys, tr};
 
+/// Fruit's round buttons and message field: the mockup's 44 pt capsules.
+const FRUIT_CAPSULE: f32 = 44.;
+/// The field's inset: its text starts 18 pt in.
+const FRUIT_FIELD_INSET_LEFT: f32 = 18.;
+const FRUIT_FIELD_INSET_Y: f32 = 4.;
+
 impl QuillApp {
     /// One part of the open chat's column: the composer
     /// (`ConversationPart::Bottom`) renders as its own cached slice, so
@@ -57,7 +63,11 @@ impl QuillApp {
                 // Floating: what sits under the history is one card, when
                 // there is something besides the strips.
                 let (strips, card) = match frame {
-                    ConversationFrame::Floating(_) => (self.strip_rows(cx), !rows.is_empty()),
+                    // Fruit design's capsules frame themselves.
+                    ConversationFrame::Floating(_) => (
+                        self.strip_rows(cx),
+                        !rows.is_empty() && !self.fruit_header_capsules(),
+                    ),
                     ConversationFrame::Stacked => (Vec::new(), false),
                 };
                 div()
@@ -139,16 +149,28 @@ impl QuillApp {
         if composer {
             rows.push(self.composer_block(mode, cx));
         }
+        let mut others = Vec::new();
         if let Some(note) = self.composer_note(mode, composer) {
-            rows.push(self.composer_note_row(note, cx));
+            others.push(self.composer_note_row(note, cx));
         }
         if !self.thread_pending() {
-            rows.extend(self.channel_footer(cx).map(IntoElement::into_any_element));
-            rows.extend(
+            others.extend(self.channel_footer(cx).map(IntoElement::into_any_element));
+            others.extend(
                 self.bottom_action_bar(cx)
                     .map(IntoElement::into_any_element),
             );
         }
+        // Fruit design: with no card around the composer's capsules, each
+        // other row is a card of its own.
+        let capsules = self.fruit_header_capsules();
+        rows.extend(others.into_iter().map(|row| {
+            if capsules {
+                self.stack_card(div().mt_2().child(row), cx)
+                    .into_any_element()
+            } else {
+                row
+            }
+        }));
         rows
     }
 
@@ -264,6 +286,102 @@ impl QuillApp {
             || self.forward_bar_here()
             || rich_preview.is_some()
             || (!boxed && !self.composer.read(cx).value().trim().is_empty());
+        // The input row's parts: what leads it, the field and what sits
+        // beside it, and the round send button.
+        let mut left: Vec<AnyElement> = Vec::new();
+        let mut middle_row: Vec<AnyElement> = Vec::new();
+        // The emoji and format buttons: before the field, or at its end in
+        // Fruit's capsule (Messages keeps the emoji inside the field's
+        // trailing edge).
+        let mut pickers: Vec<AnyElement> = Vec::new();
+        let pickers_trail = self.fruit_header_capsules();
+        if show_attach {
+            left.extend(self.bot_menu_button(cx).map(IntoElement::into_any_element));
+            left.push(
+                self.ai_compose_attach_column(
+                    self.attach_menu_button(polls_allowed, cx)
+                        .into_any_element(),
+                    cx,
+                ),
+            );
+            pickers.push(
+                Button::new("composer-emoji")
+                    .icon(IconName::FaceSlightlySmiling)
+                    .ghost()
+                    .tooltip(if self.sticker_panel_open() {
+                        tr(keys::Q_CHAT_CLOSE_STICKERS)
+                    } else {
+                        tr(keys::Q_CHAT_STICKERS)
+                    })
+                    .accessibility_label(tr(keys::Q_CHAT_STICKERS))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_media_panel(super::media_panel::PanelTab::Emoji, cx);
+                    }))
+                    .into_any_element(),
+            );
+            // Fruit's empty field holds the emoji alone, as the mockup's
+            // does; the format button joins it once there is text.
+            if rich_preview.is_none() && (!pickers_trail || sendable) {
+                pickers.push(self.format_menu_button(cx).into_any_element());
+            }
+        } else {
+            middle_row.extend(
+                self.ai_compose_button(cx)
+                    .map(IntoElement::into_any_element),
+            );
+        }
+        if !pickers_trail {
+            middle_row.append(&mut pickers);
+        }
+        middle_row.extend(rich_preview.map(IntoElement::into_any_element));
+        // The field, or its empty seat while the send box holds it.
+        middle_row.push(if boxed {
+            div().flex_1().min_w_0().into_any_element()
+        } else {
+            self.composer_field(cx).into_any_element()
+        });
+        // In the capsule the pickers sit in one line's height at the row's
+        // foot, so they centre on the send button's line at any field height.
+        if pickers_trail && !pickers.is_empty() {
+            middle_row.push(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(FRUIT_CAPSULE - 2. * FRUIT_FIELD_INSET_Y))
+                    .children(pickers)
+                    .into_any_element(),
+            );
+        }
+        // Scheduled-messages button while the chat has any
+        // (`updateChatHasScheduledMessages`); the bot's reply keyboard or
+        // tdesktop's `/` button; the suggest toggle; "Send as"
+        // (`chat.message_sender_id`).
+        middle_row.extend(
+            self.scheduled_messages_button(cx)
+                .map(IntoElement::into_any_element),
+        );
+        middle_row.extend(
+            self.composer_bot_button(cx)
+                .map(IntoElement::into_any_element),
+        );
+        middle_row.extend(
+            self.suggest_post_toggle(cx)
+                .map(IntoElement::into_any_element),
+        );
+        middle_row.extend(self.send_as_button(cx).map(IntoElement::into_any_element));
+        // Emoji for `:word` or a pointed-at word, as wide as the row.
+        middle_row.extend(
+            (!boxed)
+                .then(|| self.emoji_bar_overlay(cx))
+                .flatten()
+                .map(IntoElement::into_any_element),
+        );
+        // Telegram Desktop's round button: the mic while there's nothing
+        // to send, Send once there is, Save when editing, the slow-mode
+        // countdown while the chat is rate-limited.
+        let send = self.composer_send_button(show_attach, sendable, cx);
+        let capsules = self.fruit_header_capsules();
         div()
             .id("composer-file-drop")
             .relative()
@@ -272,10 +390,15 @@ impl QuillApp {
             .when_some(self.media_panel_reveal(cx), |this, panel| {
                 // Over the history: animations under it are
                 // drawn by the conversation (`anim_layer`).
+                // Fruit's emoji button ends the field, so the panel opens
+                // above it, on the right; elsewhere it leads the field.
                 this.child(
                     div()
                         .absolute()
-                        .left(px(8.))
+                        .map(|this| match capsules {
+                            true => this.right(px(FRUIT_CAPSULE + 8.)),
+                            false => this.left(px(8.)),
+                        })
                         .bottom(relative(1.))
                         .pb_1()
                         .child(panel),
@@ -296,20 +419,131 @@ impl QuillApp {
                         .child(super::anim_layer::occluder(circle)),
                 )
             })
-            .px_3()
-            .py(px(self.density().composer_inset_y))
-            .map(|this| self.composer_frame(this, cx))
-            .flex()
-            .flex_col()
-            .gap_2()
-            .when(self.recording_here(), |this| {
-                this.child(self.record_bar(cx))
+            .map(|this| {
+                if capsules {
+                    // Fruit design: the round attach button, a capsule
+                    // holding what hangs over the field and the field's
+                    // row, and the round send button.
+                    let middle = self
+                        .composer_panels(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_2()
+                                .pl(px(FRUIT_FIELD_INSET_LEFT))
+                                .pr_1()
+                                .py(px(FRUIT_FIELD_INSET_Y))
+                                .min_h(px(FRUIT_CAPSULE))
+                                .justify_center()
+                                .debug_selector(|| "fruit-composer-capsule".into()),
+                            boxed,
+                            cx,
+                        )
+                        .child(
+                            div()
+                                .id("composer-input-row")
+                                .relative()
+                                .flex()
+                                .items_end()
+                                .min_h(px(FRUIT_CAPSULE - 2. * FRUIT_FIELD_INSET_Y))
+                                .gap(px(self.density().composer_gap))
+                                .children(middle_row),
+                        )
+                        .when(self.chat_ui.rich.editor_open(), |this| {
+                            this.child(self.rich_editor_bar(cx))
+                        });
+                    this.flex()
+                        .items_end()
+                        .gap_2()
+                        .when(!left.is_empty(), |this| {
+                            this.child(
+                                self.capsule_frame(
+                                    div()
+                                        .debug_selector(|| "fruit-attach-capsule".into())
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .min_h(px(FRUIT_CAPSULE))
+                                        .min_w(px(FRUIT_CAPSULE))
+                                        .children(left),
+                                    cx,
+                                ),
+                            )
+                        })
+                        .child(
+                            self.capsule_frame(middle, cx)
+                                .rounded(px(FRUIT_CAPSULE / 2.)),
+                        )
+                        .child(
+                            self.capsule_frame(
+                                div()
+                                    .debug_selector(|| "fruit-send-capsule".into())
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(FRUIT_CAPSULE))
+                                    .child(send),
+                                cx,
+                            ),
+                        )
+                } else {
+                    self.composer_panels(
+                        this.px_3()
+                            .py(px(self.density().composer_inset_y))
+                            .map(|this| self.composer_frame(this, cx))
+                            .flex()
+                            .flex_col()
+                            .gap_2(),
+                        boxed,
+                        cx,
+                    )
+                    // kit Phase 5: the composer input row — attach and
+                    // emoji/sticker pickers, the borderless growing
+                    // kit Textarea (auto_grow on the state sizes it; no
+                    // fixed height, no custom focus ring or placeholder
+                    // machinery), the voice/video record button, and the
+                    // round send button.
+                    .child(
+                        div()
+                            .id("composer-input-row")
+                            .relative()
+                            .flex()
+                            .items_end()
+                            .gap(px(self.density().composer_gap))
+                            .children(left)
+                            .children(middle_row)
+                            .child(send),
+                    )
+                    // M2: rich editor block bar + live block preview
+                    // under the textarea while the editor is open.
+                    .when(self.chat_ui.rich.editor_open(), |this| {
+                        this.child(self.rich_editor_bar(cx))
+                    })
+                }
             })
-            .when_some(self.chat_ui.forward_result.clone(), |this, result| {
-                this.child(self.forward_success_banner(&result, cx))
-            })
-            .when(
-                self.forward_draft().is_some()
+            .into_any_element()
+    }
+
+    /// What hangs over the composer's input row, top to bottom: the record
+    /// bar, forward banners, the edit / reply / suggest bars, keyboards,
+    /// menus and suggestions, the schedule popup, notices, the options
+    /// chips, the link chip and the caption and length bars.
+    fn composer_panels<E: ParentElement + FluentBuilder>(
+        &mut self,
+        this: E,
+        boxed: bool,
+        cx: &mut Context<Self>,
+    ) -> E {
+        this.when(self.recording_here(), |this| {
+            this.child(self.record_bar(cx))
+        })
+        .when_some(self.chat_ui.forward_result.clone(), |this, result| {
+            this.child(self.forward_success_banner(&result, cx))
+        })
+        .when(
+            self.forward_draft().is_some()
                     && !self.share.forward.picker_open()
                     && !self.forward_bar_here()
                     // Selecting here: the header carries the buttons.
@@ -317,178 +551,92 @@ impl QuillApp {
                         .session()
                         .and_then(|s| s.open_chat_id())
                         .is_some_and(|chat| self.selecting_in(chat)),
-                |this| {
-                    this.when_some(self.forward_draft(), |this, draft| {
-                        this.child(self.forward_selection_banner(&draft, cx))
-                    })
-                },
-            )
-            .children(self.forward_bar_slot(cx))
-            // Phase S2: inline-bot warning banner for secret chats.
-            // Gated on the open chat still being one: a pending
-            // alert from a previous chat never renders elsewhere.
-            .when(
-                self.chat_ui.bot_alert.is_pending() && self.open_chat_is_secret(),
-                |this| this.child(self.inline_bot_alert_banner(cx)),
-            )
-            .children(self.composer_edit_bar_slot(cx))
-            .children(self.composer_reply_bar_slot(cx))
-            .when_some(self.suggest_bar_panel(cx), |this, bar| this.child(bar))
-            .when_some(self.reply_quote_panel(cx), |this, panel| this.child(panel))
-            // B1: bot custom keyboard (`replyMarkupShowKeyboard`)
-            // above the composer.
-            .when_some(self.custom_keyboard_panel(cx), |this, panel| {
-                this.child(panel)
-            })
-            // Force-reply keyboard bar (`replyMarkupForceReply`)
-            // above the composer.
-            .when_some(self.force_reply_panel(cx), |this, panel| this.child(panel))
-            // Phase 3.3: `/` command menu above the composer.
-            .when_some(
-                (!boxed).then(|| self.mention_menu_dropdown(cx)).flatten(),
-                |this, panel| this.child(panel),
-            )
-            .when_some(
-                (!boxed).then(|| self.suggest_menu_dropdown(cx)).flatten(),
-                |this, panel| this.child(panel),
-            )
-            .when_some(
-                (!boxed).then(|| self.command_menu_dropdown(cx)).flatten(),
-                |this, panel| this.child(panel),
-            )
-            // Bots slice: `@bot` inline-results dropdown above
-            // the composer (mutually exclusive with the `/`
-            // menu — see `sync_command_menu`).
-            .when_some(
-                (!boxed).then(|| self.inline_results_dropdown(cx)).flatten(),
-                |this, panel| this.child(panel),
-            )
-            .when_some(
-                (!boxed).then(|| self.sticker_suggestions_row(cx)).flatten(),
-                |this, row| this.child(row),
-            )
-            .when_some(
-                (!boxed)
-                    .then(|| self.animated_emoji_suggestion(cx))
-                    .flatten(),
-                |this, row| this.child(row),
-            )
-            // Phase A1: slow-mode countdown. The composer stays
-            // usable (typing is fine) but sends are blocked
-            // until the wait expires; the send button shows the
-            // remaining time (`composer_send_button`) and
-            // the button asks the frame clock for a frame a second.
-            // Non-default send options as clearable chips; the
-            // schedule picker opens above the input.
-            // Pickers open directly above the input, next to the
-            // buttons that summon them.
-            // The share box's schedule step shows inside its dialog.
-            .when(!boxed && self.chat_ui.schedule_popup_shown(), |this| {
-                this.child(self.schedule_popup(cx))
-            })
-            .when_some(self.paid_messages_notice(cx), |this, row| this.child(row))
-            .when_some(
-                (!boxed).then(|| self.composer_options_row(cx)).flatten(),
-                |this, row| this.child(row),
-            )
-            // MED4: detected-URL chip (send-time preview
-            // control) and caption bar (above/below toggle
-            // while editing a caption, n / max counter).
-            .when_some(self.preview_chip(cx), |this, chip| this.child(chip))
-            .when_some(self.edit_replacement_chip(cx), |this, chip| {
-                this.child(chip)
-            })
-            .when_some(self.caption_bar(cx), |this, bar| this.child(bar))
-            .when_some(
-                (!boxed).then(|| self.text_limit_bar(cx)).flatten(),
-                |this, bar| this.child(bar),
-            )
-            // kit Phase 5: the composer input row — attach and
-            // emoji/sticker pickers, the borderless growing
-            // kit Textarea (auto_grow on the state sizes
-            // it; no fixed height, no custom focus ring or
-            // placeholder machinery), the voice/video record
-            // button, and the round send button.
-            .child(
-                div()
-                    .id("composer-input-row")
-                    .relative()
-                    .flex()
-                    .items_end()
-                    .gap(px(self.density().composer_gap))
-                    .when(show_attach, |row| {
-                        row.when_some(self.bot_menu_button(cx), |row, button| row.child(button))
-                            .child(
-                                self.ai_compose_attach_column(
-                                    self.attach_menu_button(polls_allowed, cx)
-                                        .into_any_element(),
-                                    cx,
-                                ),
-                            )
-                            .child(
-                                Button::new("composer-emoji")
-                                    .icon(IconName::FaceSlightlySmiling)
-                                    .ghost()
-                                    .tooltip(if self.sticker_panel_open() {
-                                        tr(keys::Q_CHAT_CLOSE_STICKERS)
-                                    } else {
-                                        tr(keys::Q_CHAT_STICKERS)
-                                    })
-                                    .accessibility_label(tr(keys::Q_CHAT_STICKERS))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_media_panel(
-                                            super::media_panel::PanelTab::Emoji,
-                                            cx,
-                                        );
-                                    })),
-                            )
-                            .when(rich_preview.is_none(), |row| {
-                                row.child(self.format_menu_button(cx))
-                            })
-                    })
-                    .when(!show_attach, |row| row.children(self.ai_compose_button(cx)))
-                    .when_some(rich_preview, |row, preview| row.child(preview))
-                    // The field, or its empty seat while the
-                    // send box holds it.
-                    .child(if boxed {
-                        div().flex_1().min_w_0().into_any_element()
-                    } else {
-                        self.composer_field(cx).into_any_element()
-                    })
-                    // Scheduled-messages button while the chat has
-                    // any (`updateChatHasScheduledMessages`).
-                    .when_some(self.scheduled_messages_button(cx), |row, button| {
-                        row.child(button)
-                    })
-                    // Show / hide the bot's reply keyboard, or
-                    // tdesktop's `/` button.
-                    .when_some(self.composer_bot_button(cx), |row, button| {
-                        row.child(button)
-                    })
-                    .when_some(self.suggest_post_toggle(cx), |row, button| {
-                        row.child(button)
-                    })
-                    // "Send as" identity of the chat
-                    // (`chat.message_sender_id`).
-                    .when_some(self.send_as_button(cx), |row, button| row.child(button))
-                    // Telegram Desktop's round button: the mic
-                    // while there's nothing to send, Send once
-                    // there is, Save when editing, the slow-mode
-                    // countdown while the chat is rate-limited.
-                    .child(self.composer_send_button(show_attach, sendable, cx))
-                    // Emoji for `:word` or a pointed-at word,
-                    // as wide as the row.
-                    .when_some(
-                        (!boxed).then(|| self.emoji_bar_overlay(cx)).flatten(),
-                        |row, bar| row.child(bar),
-                    ),
-            )
-            // M2: rich editor block bar + live block preview
-            // under the textarea while the editor is open.
-            .when(self.chat_ui.rich.editor_open(), |this| {
-                this.child(self.rich_editor_bar(cx))
-            })
-            .into_any_element()
+            |this| {
+                this.when_some(self.forward_draft(), |this, draft| {
+                    this.child(self.forward_selection_banner(&draft, cx))
+                })
+            },
+        )
+        .children(self.forward_bar_slot(cx))
+        // Phase S2: inline-bot warning banner for secret chats.
+        // Gated on the open chat still being one: a pending
+        // alert from a previous chat never renders elsewhere.
+        .when(
+            self.chat_ui.bot_alert.is_pending() && self.open_chat_is_secret(),
+            |this| this.child(self.inline_bot_alert_banner(cx)),
+        )
+        .children(self.composer_edit_bar_slot(cx))
+        .children(self.composer_reply_bar_slot(cx))
+        .when_some(self.suggest_bar_panel(cx), |this, bar| this.child(bar))
+        .when_some(self.reply_quote_panel(cx), |this, panel| this.child(panel))
+        // B1: bot custom keyboard (`replyMarkupShowKeyboard`)
+        // above the composer.
+        .when_some(self.custom_keyboard_panel(cx), |this, panel| {
+            this.child(panel)
+        })
+        // Force-reply keyboard bar (`replyMarkupForceReply`)
+        // above the composer.
+        .when_some(self.force_reply_panel(cx), |this, panel| this.child(panel))
+        // Phase 3.3: `/` command menu above the composer.
+        .when_some(
+            (!boxed).then(|| self.mention_menu_dropdown(cx)).flatten(),
+            |this, panel| this.child(panel),
+        )
+        .when_some(
+            (!boxed).then(|| self.suggest_menu_dropdown(cx)).flatten(),
+            |this, panel| this.child(panel),
+        )
+        .when_some(
+            (!boxed).then(|| self.command_menu_dropdown(cx)).flatten(),
+            |this, panel| this.child(panel),
+        )
+        // Bots slice: `@bot` inline-results dropdown above
+        // the composer (mutually exclusive with the `/`
+        // menu — see `sync_command_menu`).
+        .when_some(
+            (!boxed).then(|| self.inline_results_dropdown(cx)).flatten(),
+            |this, panel| this.child(panel),
+        )
+        .when_some(
+            (!boxed).then(|| self.sticker_suggestions_row(cx)).flatten(),
+            |this, row| this.child(row),
+        )
+        .when_some(
+            (!boxed)
+                .then(|| self.animated_emoji_suggestion(cx))
+                .flatten(),
+            |this, row| this.child(row),
+        )
+        // Phase A1: slow-mode countdown. The composer stays
+        // usable (typing is fine) but sends are blocked
+        // until the wait expires; the send button shows the
+        // remaining time (`composer_send_button`) and
+        // the button asks the frame clock for a frame a second.
+        // Non-default send options as clearable chips; the
+        // schedule picker opens above the input.
+        // Pickers open directly above the input, next to the
+        // buttons that summon them.
+        // The share box's schedule step shows inside its dialog.
+        .when(!boxed && self.chat_ui.schedule_popup_shown(), |this| {
+            this.child(self.schedule_popup(cx))
+        })
+        .when_some(self.paid_messages_notice(cx), |this, row| this.child(row))
+        .when_some(
+            (!boxed).then(|| self.composer_options_row(cx)).flatten(),
+            |this, row| this.child(row),
+        )
+        // MED4: detected-URL chip (send-time preview
+        // control) and caption bar (above/below toggle
+        // while editing a caption, n / max counter).
+        .when_some(self.preview_chip(cx), |this, chip| this.child(chip))
+        .when_some(self.edit_replacement_chip(cx), |this, chip| {
+            this.child(chip)
+        })
+        .when_some(self.caption_bar(cx), |this, bar| this.child(bar))
+        .when_some(
+            (!boxed).then(|| self.text_limit_bar(cx)).flatten(),
+            |this, bar| this.child(bar),
+        )
     }
 
     pub(in crate::ui) fn session_history(

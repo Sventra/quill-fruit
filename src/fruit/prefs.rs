@@ -35,6 +35,45 @@ pub enum GlowFrom {
     Bottom,
 }
 
+/// The glass of Fruit's panes and controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FruitGlass {
+    #[default]
+    Tinted,
+    Clear,
+}
+
+/// The colour of text on glass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextOnGlass {
+    /// Dark over light parts of the background, light elsewhere.
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+/// Where the conversation sits: on the background, or in its own pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FruitLayout {
+    #[default]
+    Open,
+    Paned,
+}
+
+/// How the flare moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FruitMotion {
+    Off,
+    #[default]
+    Calm,
+    Lively,
+}
+
 /// The presets' colours, in the order Settings shows them.
 pub const PRESETS: [(FruitPalette, Colors); 5] = [
     (
@@ -86,6 +125,21 @@ pub struct FruitPrefs {
     /// How much grain scatters the bands, percent (0 to 200).
     pub grain_pct: u16,
     pub glow_from: GlowFrom,
+    pub glass: FruitGlass,
+    pub text: TextOnGlass,
+    /// Message bubbles' opacity, percent (15 to 100).
+    pub bubble_pct: u16,
+    /// How much of the flare's grain the bubbles frost away behind them,
+    /// percent (0 to 100).
+    pub frost_pct: u16,
+    /// Bubbles darken just enough for white text where the flare is light.
+    pub keep_readable: bool,
+    pub layout: FruitLayout,
+    /// Paned: the conversation pane takes the sidebar's glass.
+    pub match_glass: bool,
+    /// `None` until the person picks: the default then follows the GPU
+    /// (Off on an integrated one, Calm otherwise).
+    pub motion: Option<FruitMotion>,
 }
 
 impl Default for FruitPrefs {
@@ -97,6 +151,14 @@ impl Default for FruitPrefs {
             flare_pct: 100,
             grain_pct: 100,
             glow_from: GlowFrom::Top,
+            glass: FruitGlass::Tinted,
+            text: TextOnGlass::Auto,
+            bubble_pct: 70,
+            frost_pct: 60,
+            keep_readable: true,
+            layout: FruitLayout::Open,
+            match_glass: false,
+            motion: None,
         }
     }
 }
@@ -131,6 +193,22 @@ impl<'de> Deserialize<'de> for FruitPrefs {
             flare_pct: pct("flare_pct", fallback.flare_pct),
             grain_pct: pct("grain_pct", fallback.grain_pct),
             glow_from: parse(&value, "glow_from").unwrap_or(fallback.glow_from),
+            glass: parse(&value, "glass").unwrap_or(fallback.glass),
+            text: parse(&value, "text").unwrap_or(fallback.text),
+            bubble_pct: field("bubble_pct")
+                .and_then(|v| v.as_u64())
+                .map_or(fallback.bubble_pct, |n| n.clamp(15, 100) as u16),
+            frost_pct: field("frost_pct")
+                .and_then(|v| v.as_u64())
+                .map_or(fallback.frost_pct, |n| n.min(100) as u16),
+            keep_readable: field("keep_readable")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(fallback.keep_readable),
+            layout: parse(&value, "layout").unwrap_or(fallback.layout),
+            match_glass: field("match_glass")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(fallback.match_glass),
+            motion: parse(&value, "motion").unwrap_or(fallback.motion),
         })
     }
 }
@@ -141,6 +219,26 @@ impl FruitPrefs {
         preset(self.palette)
             .unwrap_or(self.custom)
             .map(|rgb| rgb & 0xFF_FFFF)
+    }
+
+    /// The bubbles' frost, 0.0 to 1.0.
+    pub fn frost(&self) -> f32 {
+        f32::from(self.frost_pct.min(100)) / 100.0
+    }
+
+    /// Bubble opacity, 0.15 to 1.0.
+    pub fn bubble_alpha(&self) -> f32 {
+        f32::from(self.bubble_pct.clamp(15, 100)) / 100.0
+    }
+
+    /// The motion in force: the person's pick, else Off on an integrated
+    /// GPU and Calm on a discrete one.
+    pub fn motion_for(&self, integrated_gpu: bool) -> FruitMotion {
+        self.motion.unwrap_or(if integrated_gpu {
+            FruitMotion::Off
+        } else {
+            FruitMotion::Calm
+        })
     }
 
     /// Flare strength, 0.0 to 2.0.
@@ -182,6 +280,39 @@ impl FruitPrefs {
     pub fn with_palette(self, palette: FruitPalette) -> Self {
         Self { palette, ..self }
     }
+}
+
+/// Whether a GPU, by the name its driver reports, shares memory with the
+/// CPU (Intel's, AMD's APUs, Apple's): Fruit's motion starts Off there.
+pub fn is_integrated_gpu(device_name: &str) -> bool {
+    let name = device_name.to_ascii_lowercase();
+    let discrete = [
+        "geforce",
+        "rtx",
+        "gtx",
+        "quadro",
+        "radeon rx",
+        "radeon pro",
+        "arc(tm)",
+        "arc a",
+        "arc b",
+    ];
+    if discrete.iter().any(|mark| name.contains(mark)) {
+        return false;
+    }
+    [
+        "intel",
+        "uhd",
+        "iris",
+        "radeon(tm) graphics",
+        "radeon graphics",
+        "vega",
+        "apple",
+        "adreno",
+        "mali",
+    ]
+    .iter()
+    .any(|mark| name.contains(mark))
 }
 
 #[cfg(test)]

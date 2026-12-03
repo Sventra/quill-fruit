@@ -62,6 +62,38 @@ impl QuillApp {
             labelled_width,
             m,
         );
+        // Fruit: the large title carries the side buttons (Messages' title
+        // row), and the tabs take the full width under it.
+        if let Some(title) = self.fruit_large_title() {
+            let buttons = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_0p5()
+                .when(ready, |this| this.child(self.main_navigation_menu(cx)))
+                .when(lock, |this| this.child(self.lock_button(cx)))
+                .children(proxy);
+            return div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .w_full()
+                .min_w_0()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().flex_1().min_w_0().truncate().child(title))
+                        .child(buttons),
+                )
+                .child(self.list_tabs(
+                    tabs_icon_only(f32::from(self.list_width()), 0, labelled_width, m),
+                    cx,
+                ))
+                .into_any_element();
+        }
         div()
             .flex()
             .items_center()
@@ -120,6 +152,9 @@ impl QuillApp {
             .segmented()
             .glass_selection();
         crate::ui::chrome::list_parts::segmented_tabs(bar, self.chrome_metrics(), cx.theme())
+            .when(self.fruit_large_title_shown(), |bar| {
+                bar.bg(crate::ui::fruit::fill(crate::ui::fruit::FILL_TABS))
+            })
             .with_size(self.control_size())
             .selected_index(selected)
             .child(tab(IconName::MessageCircle, tr(keys::RECENT_CHATS)))

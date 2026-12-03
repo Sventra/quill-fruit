@@ -26,6 +26,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod flare;
 mod lens;
 mod snapshots;
 
@@ -235,6 +236,8 @@ struct WgpuResources {
     yuv_surfaces: YuvSurfaces,
     /// QUILL: backdrop glass's pipelines, atlas and frame copy (`lens.rs`).
     lens: lens::LensState,
+    /// QUILL: the flare's pipeline (`flare.rs`).
+    flare: flare::FlareState,
     /// QUILL: snapshot textures (`snapshots.rs`), dropped with the device.
     snapshots: snapshots::Snapshots,
 }
@@ -1530,6 +1533,7 @@ impl WgpuRendererCore {
                 instance_data,
                 yuv_surfaces,
                 lens: lens::LensState::default(),
+                flare: flare::FlareState::default(),
                 snapshots: snapshots::Snapshots::new(max_texture_size),
             },
             atlas,
@@ -1654,6 +1658,18 @@ impl WgpuRendererCore {
                     scene.polychrome_sprites.len(),
                 )
             })?;
+        // QUILL: the flare's instances and pipeline (a snapshot draws none).
+        let flares = match kind {
+            FrameKind::Frame => {
+                let premultiplied_alpha = self.resources().pipelines.premultiplied_alpha;
+                self.plan_flares(scene, &mut instance_offset, premultiplied_alpha)
+                    .unwrap_or_else(|error| {
+                        log::error!("the flare can't be drawn: {error:#}");
+                        None
+                    })
+            }
+            FrameKind::Snapshot => None,
+        };
         let depth_scale = quad_depth_scale(scene.quads.len());
         // QUILL: a frame with lenses draws without the opaque pre-pass. A lens
         // batch ends the pass, and opaque quads drawn ahead would show in the
@@ -1906,6 +1922,9 @@ impl WgpuRendererCore {
                         range,
                         &mut pass,
                     ),
+                    PrimitiveBatch::Flares(range) => {
+                        self.draw_flares(flares.as_ref(), range, &mut pass)
+                    }
                 }
             }
         }
