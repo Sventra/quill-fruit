@@ -933,6 +933,23 @@ impl DirectXRenderer {
             return Ok(());
         }
         let devices = self.devices.as_ref().context("devices missing")?;
+        // QUILL: the glass pass (`backdrop_glass`) binds its own resources
+        // to slots 2 and 3, so the path buffers bound at upload are gone
+        // by the time a path after a lens draws: bind them again here, or
+        // every such path (a text field's selection, say) reads no curves
+        // and paints nothing.
+        let buffers = [
+            self.pipelines.path_curves.view.clone(),
+            self.pipelines.path_paints.view.clone(),
+        ];
+        unsafe {
+            devices
+                .device_context
+                .VSSetShaderResources(2, Some(&buffers));
+            devices
+                .device_context
+                .PSSetShaderResources(2, Some(&buffers));
+        }
         self.pipelines.path_tile_pipeline.draw_range(
             &devices.device_context,
             self.globals
