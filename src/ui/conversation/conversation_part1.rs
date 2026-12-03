@@ -458,19 +458,7 @@ impl QuillApp {
                         .items_end()
                         .gap_2()
                         .when(!left.is_empty(), |this| {
-                            this.child(
-                                self.capsule_frame(
-                                    div()
-                                        .debug_selector(|| "fruit-attach-capsule".into())
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .min_h(px(FRUIT_CAPSULE))
-                                        .min_w(px(FRUIT_CAPSULE))
-                                        .children(left),
-                                    cx,
-                                ),
-                            )
+                            this.child(self.fruit_attach_capsule(left, cx))
                         })
                         .child(
                             self.capsule_frame(middle, cx)

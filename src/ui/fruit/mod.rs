@@ -4,6 +4,7 @@
 //! them draws what it drew before (docs/decisions/fruit-design.md).
 #![deny(clippy::indexing_slicing)]
 
+mod ai_drop;
 mod chrome;
 pub(in crate::ui) mod controls;
 mod demo;
