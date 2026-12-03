@@ -234,3 +234,26 @@ menu labels and window buttons would sit on it at about 1.1:1.
   their own.
 - The sidebar's header (large title, tabs, chips, search) takes the card's
   ink, not per-row ink.
+
+## The rest of the app: Apple's system palette
+
+Fruit restyles every kit component through the theme rather than screen by
+screen (`fruit::theme_colors`, applied in `apply_appearance` after the
+palette's own colours):
+
+- Apple's dark-mode grounds (`#1C1C1E`, `#2C2C2E`), labels (secondary label
+  at 68%), hairline separators (white 12%), grey fills
+  (`rgba(120,120,128,.18–.36)`) and status colours (blue `#0A84FF`, green
+  `#30D158`, red `#FF453A`, orange, yellow, pink, teal). The accent the
+  person chose stays.
+- White washes for hover (10%), press (16%) and selection (14%); round icon
+  buttons (`Theme::round_icon_buttons`); a green switch with a white knob.
+- Radii 10 / 14 (controls / large surfaces) and 20 px dialog padding
+  (`Theme::dialog_padding`), restored to the kit's 6 / 8 / 16 when Fruit is
+  off.
+- Settings groups are filled inset-grouped cells, not outlined boxes.
+- Day pills and service messages on the flare take a dark tint
+  (`fruit::service_fill`, through `chat_palette::service_bg`).
+- List rows in the chat-list column (contacts, communities, saved
+  sublists, forum topic strip) rest on `list_row_fill`, clear over glass,
+  instead of the opaque sidebar colour.

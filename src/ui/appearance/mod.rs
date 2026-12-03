@@ -238,6 +238,17 @@ impl QuillApp {
             theme.font_size = px(BASE_REM_PX);
             theme.font_family = family.into();
             theme.round_icon_buttons = fruit;
+            // Apple's rounder corners under Fruit; the kit's otherwise.
+            let (radius, large) = match fruit {
+                true => (super::fruit::RADIUS, super::fruit::RADIUS_LARGE),
+                false => (super::fruit::KIT_RADIUS, super::fruit::KIT_RADIUS_LARGE),
+            };
+            theme.radius = px(radius);
+            theme.radius_lg = px(large);
+            theme.dialog_padding = px(match fruit {
+                true => super::fruit::DIALOG_PADDING,
+                false => super::fruit::KIT_DIALOG_PADDING,
+            });
             if fruit {
                 super::fruit::theme_colors(&mut theme.colors);
             }

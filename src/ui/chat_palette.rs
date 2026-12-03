@@ -219,6 +219,10 @@ pub(crate) fn on_fill_text() -> Option<Rgba> {
 /// A service pill background, toned by the wallpaper like tdesktop's
 /// `msgServiceBg`.
 pub(crate) fn service_bg(color: Hsla) -> Hsla {
+    // Fruit: every service surface on the flare takes its dark tint.
+    if let Some(fill) = super::fruit::service_fill() {
+        return fill;
+    }
     let Some(tone) = ACTIVE.with(Cell::get).and_then(|p| p.service_tone) else {
         return color;
     };

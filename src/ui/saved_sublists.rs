@@ -517,7 +517,7 @@ impl QuillApp {
             .items_center()
             .gap_3()
             .rounded(self.list_row_corners(cx))
-            .bg(cx.theme().sidebar)
+            .bg(self.list_row_fill(cx))
             .pressable(cx.theme())
             .role(Role::Button)
             .aria_label(format!("{row_title}, {preview}"))

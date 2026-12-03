@@ -50,31 +50,190 @@ pub(in crate::ui) const FILL_SEARCH: f32 = 0.08;
 pub(in crate::ui) const FILL_CHIP: f32 = 0.07;
 
 /// Fruit's colours over the app theme (always dark under Fruit): Apple's
-/// secondary label for muted text, so subtitles and hints read over the
-/// glass, and white washes for hover and press instead of the palette's
-/// dark grey squares.
+/// dark-mode system palette, so every kit component (dialogs, menus,
+/// popovers, inputs, switches, sliders, lists, tables, tooltips) reads as
+/// macOS / iOS rather than the Telegram palette underneath. The accent the
+/// person chose stays: only the neutrals, fills, separators and status
+/// colours change.
 pub(in crate::ui) fn theme_colors(colors: &mut gpui_kit::component::theme::ThemeColor) {
-    use gpui_kit::hsla;
-    colors.muted_foreground = hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
-    colors.accent = hsla(0., 0., 1., HOVER_WASH);
-    colors.secondary_hover = hsla(0., 0., 1., HOVER_WASH);
-    colors.secondary_active = hsla(0., 0., 1., PRESS_WASH);
-    colors.button_hover = hsla(0., 0., 1., HOVER_WASH);
-    colors.button_active = hsla(0., 0., 1., PRESS_WASH);
-    colors.list_hover = hsla(0., 0., 1., HOVER_WASH);
+    use apple::*;
+    let white = |alpha: f32| gpui_kit::hsla(0., 0., 1., alpha);
+    // Grounds: the base, then grouped cells and raised surfaces.
+    colors.background = rgb(BG_SECONDARY);
+    colors.popover = rgb(BG_TERTIARY);
+    colors.popover_foreground = rgb(LABEL);
+    colors.accordion = rgb(BG_SECONDARY);
+    colors.group_box = rgb(BG_TERTIARY);
+    colors.group_box_foreground = rgb(LABEL);
+    colors.list = rgb(BG_SECONDARY);
+    colors.list_even = rgb(BG_SECONDARY);
+    colors.list_head = rgb(BG_SECONDARY);
+    colors.table = rgb(BG_SECONDARY);
+    colors.table_even = rgb(BG_SECONDARY);
+    colors.table_head = rgb(BG_TERTIARY);
+    colors.table_foot = rgb(BG_TERTIARY);
+    colors.title_bar = rgb(BG_SECONDARY);
+    colors.status_bar = rgb(BG_SECONDARY);
+    colors.tab = rgb(BG_SECONDARY);
+    colors.tab_bar = rgb(BG_SECONDARY);
+    colors.description_list_label = rgb(BG_TERTIARY);
+    // Labels.
+    colors.foreground = rgb(LABEL);
+    colors.caret = rgb(BLUE);
+    colors.sidebar_foreground = rgb(LABEL);
+    colors.accent_foreground = rgb(LABEL);
+    colors.secondary_foreground = rgb(LABEL);
+    colors.button_foreground = rgb(LABEL);
+    colors.button_secondary_foreground = rgb(LABEL);
+    colors.tab_active_foreground = rgb(LABEL);
+    colors.muted_foreground = gpui_kit::hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
+    colors.tab_foreground = gpui_kit::hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
+    colors.table_head_foreground = gpui_kit::hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
+    colors.table_foot_foreground = gpui_kit::hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
+    colors.description_list_label_foreground =
+        gpui_kit::hsla(240. / 360., 0.3, 0.94, SECONDARY_LABEL);
+    // Separators and outlines: hairlines, not strokes.
+    colors.border = white(SEPARATOR);
+    colors.input = white(INPUT_EDGE);
+    colors.sidebar_border = white(SEPARATOR);
+    colors.title_bar_border = white(SEPARATOR);
+    colors.status_bar_border = white(SEPARATOR);
+    colors.table_row_border = white(SEPARATOR);
+    colors.window_border = white(SEPARATOR);
+    // Fills: Apple's grey fills for controls, white washes for hover and
+    // press instead of the palette's dark grey squares.
+    colors.muted = fill(FILL_TERTIARY);
+    colors.secondary = fill(FILL_TERTIARY);
+    colors.button_secondary = fill(FILL_TERTIARY);
+    colors.button_secondary_hover = fill(FILL_SECONDARY);
+    colors.button_secondary_active = fill(FILL_PRIMARY);
+    colors.tab_bar_segmented = fill(FILL_TERTIARY);
+    colors.tab_active = fill(FILL_PRIMARY);
+    colors.skeleton = fill(FILL_QUATERNARY);
+    colors.accent = white(HOVER_WASH);
+    colors.secondary_hover = white(HOVER_WASH);
+    colors.secondary_active = white(PRESS_WASH);
+    colors.button = gpui_kit::transparent_black();
+    colors.button_hover = white(HOVER_WASH);
+    colors.button_active = white(PRESS_WASH);
+    colors.list_hover = white(HOVER_WASH);
+    colors.table_hover = white(HOVER_WASH);
+    // A selected row or cell: Apple's soft selection fill, not a tint of
+    // the palette's blue.
+    colors.list_active = white(SELECTED_WASH);
+    colors.table_active = white(SELECTED_WASH);
+    colors.drop_target = colors.primary.opacity(0.22);
+    colors.sidebar_accent = white(HOVER_WASH);
+    colors.sidebar_accent_foreground = rgb(LABEL);
+    // Controls: the system's green switch with a white knob, a white
+    // slider thumb, the selection in the accent.
+    colors.switch = rgb(GREEN);
+    colors.switch_thumb = rgb(LABEL);
+    colors.slider_thumb = rgb(LABEL);
+    colors.selection = colors.primary.opacity(0.4);
+    colors.ring = colors.primary.opacity(0.6);
+    colors.link = rgb(BLUE);
+    colors.link_hover = rgb(BLUE);
+    colors.link_active = rgb(BLUE);
+    colors.scrollbar = gpui_kit::transparent_black();
+    colors.scrollbar_thumb = white(0.28);
+    colors.scrollbar_thumb_hover = white(0.42);
+    colors.overlay = gpui_kit::hsla(0., 0., 0., 0.48);
+    // Status colours.
+    colors.danger = rgb(RED);
+    colors.button_danger = rgb(RED);
+    colors.button_danger_foreground = rgb(LABEL);
+    colors.success = rgb(GREEN);
+    colors.button_success = rgb(GREEN);
+    colors.warning = rgb(ORANGE);
+    colors.button_warning = rgb(ORANGE);
+    colors.info = rgb(BLUE);
+    colors.button_info = rgb(BLUE);
+    colors.red = rgb(RED);
+    colors.green = rgb(GREEN);
+    colors.blue = rgb(BLUE);
+    colors.yellow = rgb(YELLOW);
+    colors.magenta = rgb(PINK);
+    colors.cyan = rgb(TEAL);
 }
 
-/// Apple's secondary label (`rgba(235,235,245,.6)`), a touch stronger.
-const SECONDARY_LABEL: f32 = 0.68;
-/// Hover and press: white washes.
-const HOVER_WASH: f32 = 0.12;
-const PRESS_WASH: f32 = 0.18;
+/// Apple's dark-mode system colours (Human Interface Guidelines).
+mod apple {
+    pub(super) const BG_SECONDARY: u32 = 0x1c1c1e;
+    pub(super) const BG_TERTIARY: u32 = 0x2c2c2e;
+    pub(super) const LABEL: u32 = 0xffffff;
+    pub(super) const BLUE: u32 = 0x0a84ff;
+    pub(super) const GREEN: u32 = 0x30d158;
+    pub(super) const RED: u32 = 0xff453a;
+    pub(super) const ORANGE: u32 = 0xff9f0a;
+    pub(super) const YELLOW: u32 = 0xffd60a;
+    pub(super) const PINK: u32 = 0xff375f;
+    pub(super) const TEAL: u32 = 0x64d2ff;
+    /// secondaryLabel `rgba(235,235,245,.6)`, a touch stronger over glass.
+    pub(super) const SECONDARY_LABEL: f32 = 0.68;
+    /// separator: white at this alpha over the dark grounds.
+    pub(super) const SEPARATOR: f32 = 0.12;
+    /// A text field's edge: barely there, the fill carries it.
+    pub(super) const INPUT_EDGE: f32 = 0.10;
+    /// systemFill .. quaternarySystemFill: `rgba(120,120,128,a)`.
+    pub(super) const FILL_PRIMARY: f32 = 0.36;
+    pub(super) const FILL_SECONDARY: f32 = 0.32;
+    pub(super) const FILL_TERTIARY: f32 = 0.24;
+    pub(super) const FILL_QUATERNARY: f32 = 0.18;
+    /// Hover and press: white washes.
+    pub(super) const HOVER_WASH: f32 = 0.10;
+    pub(super) const PRESS_WASH: f32 = 0.16;
+    /// A selected row (the mockup's lit chat row).
+    pub(super) const SELECTED_WASH: f32 = 0.14;
+
+    pub(super) fn rgb(color: u32) -> gpui_kit::Hsla {
+        gpui_kit::rgb(color).into()
+    }
+
+    /// Apple's grey fill `rgba(120,120,128,alpha)`.
+    pub(super) fn fill(alpha: f32) -> gpui_kit::Hsla {
+        let mut color: gpui_kit::Hsla = gpui_kit::rgb(0x787880).into();
+        color.a = alpha;
+        color
+    }
+}
+
+/// Apple's corner radii: controls, and large surfaces (dialogs, sheets,
+/// popovers, notifications).
+pub(in crate::ui) const RADIUS: f32 = 10.;
+pub(in crate::ui) const RADIUS_LARGE: f32 = 14.;
+/// The kit's own, restored when Fruit is off.
+pub(in crate::ui) const KIT_RADIUS: f32 = 6.;
+pub(in crate::ui) const KIT_RADIUS_LARGE: f32 = 8.;
+/// A dialog's padding: Apple's alerts and sheets, and the kit's.
+pub(in crate::ui) const DIALOG_PADDING: f32 = 20.;
+pub(in crate::ui) const KIT_DIALOG_PADDING: f32 = 16.;
 
 /// A control's fill on Fruit glass: white over the tint, or black where the
 /// glass wears dark ink (Apple's fills follow the text).
 pub(in crate::ui) fn fill(alpha: f32) -> gpui_kit::Hsla {
     let lightness = if card_ink().is_some() { 0. } else { 1. };
     gpui_kit::hsla(0., 0., lightness, alpha)
+}
+
+/// A pill that sits straight on the flare (day separators, service
+/// messages): the mockup's dark tint, so its white text reads over the
+/// palest sky. `None` without Fruit.
+pub(in crate::ui) fn service_fill() -> Option<gpui_kit::Hsla> {
+    is_on().then(|| {
+        let mut tint: gpui_kit::Hsla = gpui_kit::rgb(SERVICE_TINT).into();
+        tint.a = SERVICE_ALPHA;
+        tint
+    })
+}
+
+const SERVICE_TINT: u32 = 0x120e1e;
+const SERVICE_ALPHA: f32 = 0.6;
+
+/// Whether Fruit design is drawing now (set with its bubble radius in
+/// `sync_fruit_ink`): for builders that have no `QuillApp` at hand.
+pub(in crate::ui) fn is_on() -> bool {
+    bubble_radius().is_some()
 }
 
 /// How far a media-led bubble's text sits from its edge (sender name,

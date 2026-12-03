@@ -270,4 +270,6 @@ Changed by the Quill project in 2026 (`docs/decisions/fruit-design.md`).
 `src/theme/mod.rs` gains `Theme::round_icon_buttons` (default false);
 `src/button/button.rs` draws an icon-only button at the default (Medium)
 rounding as a circle while it is set, so Fruit design's hover and press
-fills are round inside its capsules. Re-apply when re-vendoring.
+fills are round inside its capsules. `Theme::dialog_padding` (default
+16px) is the padding `src/dialog/dialog.rs` gives a dialog that sets none,
+so Fruit can use Apple's roomier 20px. Re-apply when re-vendoring.

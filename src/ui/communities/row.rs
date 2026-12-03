@@ -389,7 +389,7 @@ impl QuillApp {
             .pressable(cx.theme())
             .role(Role::Button)
             .aria_label(format!("{} — {}", summary.name, summary.joined_names()))
-            .bg(cx.theme().sidebar)
+            .bg(self.list_row_fill(cx))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.enter_community_chat_list_mode(community_id, cx);
             }))
