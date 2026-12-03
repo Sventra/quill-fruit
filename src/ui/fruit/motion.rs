@@ -116,9 +116,7 @@ impl QuillApp {
             elapsed
         });
         // The clock steps once a tick, so every window draws the same moment.
-        let time = demo_clock().unwrap_or_else(|| {
-            quill::fruit::flare::clock(elapsed, speed, fps)
-        });
+        let time = demo_clock().unwrap_or_else(|| quill::fruit::flare::clock(elapsed, speed, fps));
         let style = flare_style(&spec, time);
         super::frost::note_drawn(Some((spec, time)), frost);
         // Behind another window the flare holds its frame: no ticks at all,
