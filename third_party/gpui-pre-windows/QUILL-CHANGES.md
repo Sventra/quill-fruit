@@ -704,3 +704,7 @@ logged once and draws nothing, so the still picture under it shows.
   (`backdrop_glass`) binds its own resources there and never puts them
   back, so every path drawn after a lens (a text field's selection, a
   drawn shape) read no curves and painted nothing.
+
+- `clipboard.rs`: an image write also puts a 24-bit `CF_DIB` on the
+  clipboard. The registered "PNG" format alone pastes nowhere in most
+  Windows apps.
