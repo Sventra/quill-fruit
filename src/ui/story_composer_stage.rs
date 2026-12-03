@@ -50,6 +50,9 @@ impl QuillApp {
             | ComposerStage::Editing
             | ComposerStage::Posted
             | ComposerStage::Failed(_) => {}
+            // The mix's own task moves the stage on when it lands
+            // (`story_composer_music.rs`); closing the composer drops it.
+            ComposerStage::Mixing { .. } => {}
             // Phase 9.3: the composer sent `canPostStory` — once its own
             // answer lands, either post (eligible) or surface the reason.
             ComposerStage::Checking { request, target } => {

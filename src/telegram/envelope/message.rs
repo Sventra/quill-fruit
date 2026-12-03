@@ -70,6 +70,10 @@ pub struct MessageExtras {
     /// Schema `message.topic_id` (TDLib 1.8.67, line 3165): where the
     /// message sits, when it sits in a topic Quill models.
     pub topic: Option<MessageTopic>,
+    /// `message.summary_language_code`: the language TDLib can summarize
+    /// the message in (`summarizeMessage`); `None` when no summary is
+    /// offered.
+    pub summary_language: Option<String>,
 }
 
 /// `messageTopic*` (TDLib 1.8.67, lines 3001–3010). Saved-messages topics
@@ -784,6 +788,11 @@ pub(crate) fn parse_message_extras(value: &Value) -> MessageExtras {
         topic: parse_topic(value.get("topic_id")),
         effect_id: int64(value.get("effect_id")).unwrap_or(0).max(0),
         fact_check: parse_fact_check(value.get("fact_check")),
+        summary_language: value
+            .get("summary_language_code")
+            .and_then(Value::as_str)
+            .filter(|code| !code.is_empty())
+            .map(str::to_string),
         suggested_post: crate::suggested_posts::SuggestedPostInfo::parse(
             value.get("suggested_post_info"),
         ),

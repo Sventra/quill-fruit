@@ -39,6 +39,29 @@ pub fn translate_message_text(
     .to_string()
 }
 
+/// `summarizeMessage chat_id:int53 message_id:int53
+/// translate_to_language_code:string tone:string = FormattedText`: the AI
+/// summary of a message with a `summary_language_code`. An empty
+/// `translate_to` keeps the message's language (tdesktop passes the chat's
+/// translation language when the chat is shown translated); `tone` is
+/// empty, the neutral tone.
+pub fn summarize_message(
+    extra: RequestId,
+    chat_id: ChatId,
+    message_id: MessageId,
+    translate_to: &str,
+) -> String {
+    json!({
+        "@type": "summarizeMessage",
+        "@extra": extra.as_extra(),
+        "chat_id": chat_id.0,
+        "message_id": message_id.0,
+        "translate_to_language_code": translate_to,
+        "tone": "",
+    })
+    .to_string()
+}
+
 /// `toggleChatIsTranslatable` (schema 1.8.67, line 13516): whether the
 /// translate bar is offered in the chat (tdesktop's "Hide" in the bar
 /// menu, `messages.togglePeerTranslations`).

@@ -298,6 +298,10 @@ pub struct ParsedStory {
     pub can_toggle_is_posted_to_chat_page: bool,
     /// B14: `story.can_get_statistics` (`getStoryStatistics`).
     pub can_get_statistics: bool,
+    /// `story.music`: the track attached to the story, shown as the
+    /// viewer's music disc (tdesktop `MusicDisc`). Its sound is already
+    /// mixed into the story's video.
+    pub music: Option<AudioContent>,
     /// Phase 9.8: `story.areas` — clickable areas (`storyArea`,
     /// `schema/td_api.tl:6566`).
     pub areas: Vec<StoryAreaView>,
@@ -413,6 +417,7 @@ pub(crate) fn parse_story(value: &Value) -> Option<(ParsedStory, Vec<ParsedFile>
     // Phase 9.2+: `chosen_reaction_type` splits into the emoji half and the
     // custom-emoji / paid half.
     let chosen_reaction = parse_story_chosen_reaction(value.get("chosen_reaction_type"));
+    let music = parse_story_music(value.get("music"), &mut files);
     Some((
         ParsedStory {
             id,
@@ -470,9 +475,24 @@ pub(crate) fn parse_story(value: &Value) -> Option<(ParsedStory, Vec<ParsedFile>
             ),
             can_get_statistics: json_bool(value.get("can_get_statistics"), false),
             areas: parse_story_areas(value.get("areas")),
+            music,
         },
         files,
     ))
+}
+
+/// `story.music` (an `audio`, null when none), parsed like a music
+/// message's track; its files join the story's.
+fn parse_story_music(value: Option<&Value>, files: &mut Vec<ParsedFile>) -> Option<AudioContent> {
+    let audio = value.filter(|audio| !audio.is_null())?;
+    let (content, music_files) = parse_message_audio(&serde_json::json!({ "audio": audio }));
+    match content {
+        MessageContent::Audio(audio) => {
+            files.extend(music_files);
+            Some(audio)
+        }
+        _ => None,
+    }
 }
 
 /// Phase 9.5: `storyRepostInfo` (`schema/td_api.tl:6705`) — `None` for

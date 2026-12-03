@@ -358,6 +358,7 @@ fn a_story_opened_over_the_viewer_does_not_inherit_the_reply_draft(cx: &mut Test
             caption_entities: Vec::new(),
             duration_label: None,
             areas: Vec::new(),
+            music: None,
         };
         app.begin_story_viewer(vec![item], 0, cx);
     });

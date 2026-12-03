@@ -413,6 +413,7 @@ pub fn post_story(
     from_story: Option<(i64, i32)>,
     is_posted_to_chat_page: bool,
     protect_content: bool,
+    music: Option<&super::StoryMusicInput>,
 ) -> String {
     let from_story_full_id = from_story.map(|(poster_chat_id, story_id)| {
         json!({
@@ -428,6 +429,7 @@ pub fn post_story(
         "content": input_story_content(kind, path),
         "areas": areas,
         "caption": formatted_caption(caption, false),
+        "music": super::input_story_music(music),
         "privacy_settings": privacy_settings,
         "album_ids": [],
         "active_period": active_period,

@@ -47,6 +47,7 @@ mod share_content;
 mod sticker_creator;
 mod stickers;
 mod stories;
+mod story_music;
 mod story_reply_media;
 mod suggested_posts;
 #[cfg(test)]
@@ -142,6 +143,7 @@ pub use share_content::*;
 pub use sticker_creator::*;
 pub use stickers::*;
 pub use stories::*;
+pub use story_music::*;
 pub use story_reply_media::*;
 pub use suggested_posts::*;
 pub use ton_wallet::*;
