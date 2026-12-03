@@ -390,6 +390,32 @@ pub fn countries_from_json(value: &serde_json::Value) -> Vec<Country> {
         .unwrap_or_default()
 }
 
+/// Where the cursor belongs in `formatted` after the field held `edited`
+/// with the cursor at byte `cursor`: after as many digits as stood before
+/// it, so regrouping never moves the cursor (it stays where the person
+/// typed). Byte offsets on both sides; a cursor before any digit keeps to
+/// the front, after the `+` if there was one before it.
+pub fn cursor_after_format(edited: &str, cursor: usize, formatted: &str) -> usize {
+    let before = edited.get(..cursor).unwrap_or(edited);
+    let wanted = before.chars().filter(char::is_ascii_digit).count();
+    if wanted == 0 {
+        return match before.contains('+') {
+            true => formatted.find('+').map_or(0, |at| at + 1),
+            false => 0,
+        };
+    }
+    let mut seen = 0;
+    for (at, ch) in formatted.char_indices() {
+        if ch.is_ascii_digit() {
+            seen += 1;
+            if seen == wanted {
+                return at + ch.len_utf8();
+            }
+        }
+    }
+    formatted.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -577,5 +603,31 @@ mod tests {
         assert_eq!(parsed[1].calling_codes, ["1876"]);
         assert!(parsed[1].hidden);
         assert!(countries_from_json(&serde_json::json!({})).is_empty());
+    }
+
+    #[test]
+    fn typing_at_the_end_keeps_the_cursor_at_the_end() {
+        // "+39 33" + "3" typed at the end, regrouped with a space.
+        assert_eq!(super::cursor_after_format("+39 333", 7, "+39 333"), 7);
+        assert_eq!(super::cursor_after_format("+393", 4, "+39 3"), 5);
+    }
+
+    #[test]
+    fn regrouping_keeps_the_cursor_after_the_same_digit() {
+        // A digit typed between 3 and 9 of "+39 333": four digits before it.
+        assert_eq!(super::cursor_after_format("+319 333", 3, "+31 9333"), 3);
+        assert_eq!(super::cursor_after_format("+39 3133", 6, "+39 3133"), 6);
+    }
+
+    #[test]
+    fn a_cursor_before_any_digit_stays_at_the_front() {
+        assert_eq!(super::cursor_after_format("+39", 0, "+39"), 0);
+        assert_eq!(super::cursor_after_format("+39", 1, "+39"), 1);
+        assert_eq!(super::cursor_after_format("", 0, ""), 0);
+    }
+
+    #[test]
+    fn a_cursor_past_the_text_lands_at_its_end() {
+        assert_eq!(super::cursor_after_format("+39", 99, "+39"), 3);
     }
 }
