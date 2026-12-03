@@ -301,8 +301,7 @@ impl QuillApp {
             return;
         }
         let countries = self.signin_countries();
-        let formatted =
-            phone::reformat_after_edit(&self.auth_ui.signin.phone_text, &value, &countries);
+        let formatted = phone::format_international(&value, &countries);
         self.auth_ui.signin.touched = true;
         self.auth_ui.signin.hint = None;
         self.auth_ui.signin.phone_text = formatted.text.clone();
