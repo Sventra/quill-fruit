@@ -362,7 +362,7 @@ fn a_pick_for_a_closed_composer_is_not_taken_by_the_next(cx: &mut TestAppContext
         app.close_story_composer(cx);
         app.open_story_composer(window, cx);
         assert_ne!(asked, 0);
-        let picked = [std::path::PathBuf::from("/tmp/late.jpg")];
+        let picked = [std::path::PathBuf::from("/tmp/late.mp4")];
         app.take_story_media_asked_by(asked, &picked, cx);
         assert!(app.stories.composer.media.is_none(), "not the asker's");
         let current = app.stories.composer.id;

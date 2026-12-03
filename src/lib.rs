@@ -280,6 +280,7 @@ pub mod story_preload;
 pub mod story_repost;
 pub mod story_restriction;
 pub mod story_ring;
+pub mod story_scene;
 pub mod story_sibling_layout;
 pub mod story_stealth;
 pub mod story_tray_walk;

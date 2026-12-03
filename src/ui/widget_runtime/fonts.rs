@@ -69,6 +69,14 @@ fn system() -> &'static Mutex<System> {
     })
 }
 
+/// Run `f` with the process's font database and glyph cache (the story
+/// editor's text tool draws with the same fonts as widgets).
+pub(crate) fn with_font_system<R>(f: impl FnOnce(&mut FontSystem, &mut SwashCache) -> R) -> R {
+    let mut guard = quill::locks::lock_or_recover(system());
+    let system = &mut *guard;
+    f(&mut system.fonts, &mut system.glyphs)
+}
+
 /// A CSS family, resolved.
 #[derive(Debug, Clone, PartialEq)]
 enum FamilyName {
@@ -352,14 +360,18 @@ impl Fonts {
 
 /// A font whose glyphs are pictures (an emoji font): drawn from images so
 /// they keep their colors.
-fn is_color(fonts: &mut FontSystem, id: cosmic_text::fontdb::ID, weight: Weight) -> bool {
+pub(crate) fn is_color(
+    fonts: &mut FontSystem,
+    id: cosmic_text::fontdb::ID,
+    weight: Weight,
+) -> bool {
     fonts.get_font(id, weight).is_some_and(|font| {
         let font = font.as_swash();
         font.color_palettes().next().is_some() || font.color_strikes().next().is_some()
     })
 }
 
-fn color_glyph(image: cosmic_text::SwashImage, x: f32, y: f32) -> Option<ColorGlyph> {
+pub(crate) fn color_glyph(image: cosmic_text::SwashImage, x: f32, y: f32) -> Option<ColorGlyph> {
     let (width, height) = (image.placement.width, image.placement.height);
     if width == 0 || height == 0 {
         return None;
@@ -385,7 +397,7 @@ fn color_glyph(image: cosmic_text::SwashImage, x: f32, y: f32) -> Option<ColorGl
 }
 
 /// A glyph's outline (font units scaled, y up) at `(x, y)` in y-down space.
-fn append(path: &mut PathBuilder, commands: &[Command], x: f32, y: f32) {
+pub(crate) fn append(path: &mut PathBuilder, commands: &[Command], x: f32, y: f32) {
     for command in commands {
         match *command {
             Command::MoveTo(p) => path.move_to(x + p.x, y - p.y),

@@ -11,7 +11,7 @@ mod backend;
 mod canvas;
 mod effects;
 mod ffi;
-mod fonts;
+pub(crate) mod fonts;
 mod geometry;
 mod images;
 mod paint;
