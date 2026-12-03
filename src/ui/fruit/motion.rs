@@ -3,7 +3,8 @@
 //! the same formula as `quill::fruit::flare`, worked out on the GPU for
 //! every pixel) over the still flare, and asks the frame clock for the next
 //! tick at Calm's 15 or Lively's 30 frames a second, only while the window
-//! has focus: unfocused, the flare holds its frame. The clock stops behind
+//! has focus: unfocused, the flare holds its frame, and its clock pauses so a repaint
+//! behind another app draws that same frame. The tick stops behind
 //! another app, in a hidden window and when nothing asks; Reduce Motion,
 //! battery saving and Motion Off draw the still flare alone, so glass
 //! reuses its backdrop. A renderer whose flare shader can't build draws
@@ -16,8 +17,34 @@ use quill::fruit::flare::{FlareSpec, STILL_T};
 use quill::fruit::{FruitLook, FruitMotion, GlowFrom};
 use std::time::Instant;
 
+/// The flare's own clock: it runs only while a window has focus, so a
+/// repaint behind another app shows the moment it stopped at.
+#[derive(Clone, Copy)]
+enum FlareClock {
+    Running { since: Instant, banked: f64 },
+    Paused { banked: f64 },
+}
+
+impl FlareClock {
+    /// Seconds of motion so far, running or pausing it as `active` says.
+    fn advance(self, active: bool, now: Instant) -> (Self, f64) {
+        match (self, active) {
+            (Self::Running { since, banked }, true) => {
+                (self, banked + now.duration_since(since).as_secs_f64())
+            }
+            (Self::Running { since, banked }, false) => {
+                let banked = banked + now.duration_since(since).as_secs_f64();
+                (Self::Paused { banked }, banked)
+            }
+            (Self::Paused { banked }, true) => (Self::Running { since: now, banked }, banked),
+            (Self::Paused { banked }, false) => (self, banked),
+        }
+    }
+}
+
 thread_local! {
-    static START: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    static CLOCK: std::cell::Cell<FlareClock> =
+        const { std::cell::Cell::new(FlareClock::Paused { banked: 0.0 }) };
 }
 
 /// `QUILL_FRUIT_CLOCK=<seconds>` (demo-capture builds): the flare holds at
@@ -82,21 +109,22 @@ impl QuillApp {
             super::frost::note_drawn(still, frost);
             return None;
         };
-        let start = START.with(|cell| {
-            let at = cell.get().unwrap_or_else(Instant::now);
-            cell.set(Some(at));
-            at
+        let active = self.frame.window_active.get();
+        let elapsed = CLOCK.with(|cell| {
+            let (next, elapsed) = cell.get().advance(active, Instant::now());
+            cell.set(next);
+            elapsed
         });
         // The clock steps once a tick, so every window draws the same moment.
         let time = demo_clock().unwrap_or_else(|| {
-            quill::fruit::flare::clock(start.elapsed().as_secs_f64(), speed, fps)
+            quill::fruit::flare::clock(elapsed, speed, fps)
         });
         let style = flare_style(&spec, time);
         super::frost::note_drawn(Some((spec, time)), frost);
         // Behind another window the flare holds its frame: no ticks at all,
         // rather than the background clock's slow ones. Focus coming back
         // renders, and the next frame asks again.
-        if self.frame.window_active.get() {
+        if active {
             self.request_animation_tick(fps, cx);
         }
         Some(
