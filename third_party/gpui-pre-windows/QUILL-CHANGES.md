@@ -692,3 +692,7 @@ snapshot lost. `src/window.rs` forwards `snapshot_max_side`,
 `draw_snapshot` and `take_snapshot_losses` through `try_borrow`.
 `src/backdrop_glass.rs`: `max_atlas_side` is shared with the snapshot pool. `src/shaders.hlsl`: bit 2 of the
 polychrome flags divides the sample by its alpha.
+
+- `clipboard.rs`: an image write also puts a 24-bit `CF_DIB` on the
+  clipboard. The registered "PNG" format alone pastes nowhere in most
+  Windows apps.
