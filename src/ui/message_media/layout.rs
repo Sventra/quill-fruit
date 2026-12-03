@@ -259,6 +259,11 @@ pub(in crate::ui) struct MediaCorners {
     pub(in crate::ui) behind: Option<Hsla>,
 }
 
+/// The bubble's corner radius: Fruit design's rounder one, or the theme's.
+fn bubble_radius(cx: &App) -> Pixels {
+    crate::ui::fruit::bubble_radius().unwrap_or_else(|| cx.theme().radius_2xl())
+}
+
 /// The small inner radius (`rounded_md`).
 const MEDIA_SMALL_RADIUS: f32 = 6.;
 
@@ -313,7 +318,7 @@ impl MediaCorners {
             bg_bubble_incoming()
         });
         let large = if led {
-            cx.theme().radius_2xl() - px(1.)
+            bubble_radius(cx) - px(1.)
         } else {
             px(MEDIA_SMALL_RADIUS)
         };
@@ -358,7 +363,7 @@ impl MediaCorners {
     pub(in crate::ui) fn bare(cx: &App, right: bool, joined_above: bool) -> Self {
         let joined = |side: bool| !(joined_above && side);
         Self::edges(
-            cx.theme().radius_2xl(),
+            bubble_radius(cx),
             joined(!right),
             joined(right),
             true,
