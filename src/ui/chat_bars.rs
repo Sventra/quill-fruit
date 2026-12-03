@@ -572,9 +572,15 @@ impl QuillApp {
     // ----- voice chat ----------------------------------------------------
 
     /// tdesktop's group-call bar for a live voice chat the viewer has not
-    /// joined: title, who is in it, and Join.
+    /// joined: title, who is in it, and Join. A call nobody is in shows no
+    /// bar: the header's voice chat button still joins it.
     fn voice_chat_bar(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.session()?.chats.get(&chat_id.0)?.video_chat.as_ref()?;
+        self.session()?
+            .chats
+            .get(&chat_id.0)?
+            .video_chat
+            .as_ref()
+            .filter(|call| call.has_participants)?;
         self.voice_chat_bar_body(chat_id, cx)
     }
 
@@ -586,7 +592,9 @@ impl QuillApp {
     fn voice_chat_bar_body(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let chat = session.chats.get(&chat_id.0)?;
-        let video_chat = chat.video_chat.as_ref()?;
+        chat.video_chat
+            .as_ref()
+            .filter(|call| call.has_participants)?;
         if session
             .calls
             .active_group_call
@@ -600,11 +608,7 @@ impl QuillApp {
         } else {
             tr(keys::Q_CHAT_VOICE_CHAT)
         };
-        let sub = if video_chat.has_participants {
-            tr(keys::Q_CHAT_ACTIVE_NOW)
-        } else {
-            tr(keys::Q_CHAT_CLICK_TO_JOIN)
-        };
+        let sub = tr(keys::Q_CHAT_ACTIVE_NOW);
         Some(
             self.bar_shell("voice-chat-bar", cx)
                 .child(
