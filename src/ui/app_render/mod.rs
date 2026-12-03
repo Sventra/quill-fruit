@@ -370,6 +370,7 @@ impl Render for QuillApp {
                         self.card_glass(cx),
                     ),
                     bare,
+                    self.fruit_strip_ink(),
                     cx,
                 );
                 bar

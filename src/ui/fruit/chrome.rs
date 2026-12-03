@@ -10,6 +10,8 @@ use quill::lang::{keys, tr};
 
 /// The large title's size and weight.
 const TITLE_PX: f32 = 26.;
+/// The window buttons over a pale flare: Fruit's dark ink.
+const STRIP_INK: u32 = 0x15121e;
 
 impl QuillApp {
     /// Whether the header floats as capsules (Fruit's Open layout over
@@ -24,6 +26,17 @@ impl QuillApp {
     /// search above the folder chips, and the white fills.
     pub(in crate::ui) fn fruit_large_title_shown(&self) -> bool {
         self.fruit_look().is_on() && self.draws_cards()
+    }
+
+    /// The window buttons' ink on Fruit's bare strip: dark where the
+    /// flare's edge there is too pale for white (the scrim's test), else
+    /// the theme's own.
+    pub(in crate::ui) fn fruit_strip_ink(&self) -> Option<Hsla> {
+        let quill::fruit::FruitLook::On(spec) = self.fruit_look() else {
+            return None;
+        };
+        (self.fruit_large_title_shown() && quill::fruit::flare::strip_scrim_alpha(&spec) > 0.)
+            .then(|| rgb(STRIP_INK).into())
     }
 
     /// The chat list's large title while Fruit draws the cards.

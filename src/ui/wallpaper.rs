@@ -389,6 +389,11 @@ impl QuillApp {
         let quill::fruit::FruitLook::On(spec) = self.fruit_look() else {
             return painted;
         };
+        // Over the cards the strip is bare (no labels), so the flare runs
+        // clean to the window's top edge.
+        if self.fruit_large_title_shown() {
+            return painted;
+        }
         let alpha = quill::fruit::flare::strip_scrim_alpha(&spec);
         if alpha <= 0. {
             return painted;

@@ -256,3 +256,10 @@ Changed by the Quill project in 2026 (`docs/decisions/fruit-design.md`).
 `src/tab/tab.rs`: `Tab::idle_fill` gives an unselected tab its own resting
 fill in place of its variant's, so Fruit design's folder tabs read as a row
 of filled chips. Re-apply when re-vendoring.
+
+## Title bar control ink
+
+Changed by the Quill project in 2026 (`docs/decisions/fruit-design.md`).
+`src/title_bar.rs`: `TitleBar::control_ink` draws the window buttons in a
+given colour at rest, so Fruit design's bare strip keeps them legible over
+a pale background. Re-apply when re-vendoring.

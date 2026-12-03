@@ -30,6 +30,7 @@ pub(super) fn main_title_bar(
     strip: Look,
     actions: super::chrome::frames::StripActions,
     bare: bool,
+    control_ink: Option<Hsla>,
     cx: &mut Context<QuillApp>,
 ) -> impl IntoElement {
     let title = "Quill";
@@ -39,6 +40,7 @@ pub(super) fn main_title_bar(
     // The caption + action buttons ride as its children.
     FrameTitleBar::new()
         .strip(strip)
+        .control_ink(control_ink)
         .on_close_window(cx.listener(|this, _, window, cx| {
             this.exit_after_exports(super::export_quit::quit_app, window, cx);
         }))
