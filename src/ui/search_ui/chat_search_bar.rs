@@ -534,12 +534,41 @@ impl QuillApp {
                             this.open_search_ui(window, cx);
                         }
                     }))
-                    .child(crate::ui::chrome::list_parts::search_field(
-                        Textarea::new(&self.search_ui.input)
-                            .aria_label(tr(keys::Q_CHAT_SEARCH))
-                            .h(px(self.row_density().search_field)),
-                        self.chrome_metrics(),
-                    )),
+                    .map(|this| match self.fruit_large_title_shown() {
+                        // Fruit: the mockup's capsule, a white wash with
+                        // the magnifier inside and no outline.
+                        true => this.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .pl_3()
+                                .rounded_full()
+                                .bg(crate::ui::fruit::fill(crate::ui::fruit::FILL_SEARCH))
+                                .child(
+                                    gpui_kit::component::Icon::new(
+                                        gpui_kit::assets::IconName::Search,
+                                    )
+                                    .size(px(15.))
+                                    .text_color(cx.theme().muted_foreground),
+                                )
+                                .child(
+                                    div().flex_1().min_w_0().child(
+                                        Textarea::new(&self.search_ui.input)
+                                            .aria_label(tr(keys::Q_CHAT_SEARCH))
+                                            .h(px(self.row_density().search_field))
+                                            .border_0()
+                                            .bg(gpui_kit::transparent_black()),
+                                    ),
+                                ),
+                        ),
+                        false => this.child(crate::ui::chrome::list_parts::search_field(
+                            Textarea::new(&self.search_ui.input)
+                                .aria_label(tr(keys::Q_CHAT_SEARCH))
+                                .h(px(self.row_density().search_field)),
+                            self.chrome_metrics(),
+                        )),
+                    }),
             )
             .children(story_stack)
             .when(self.search_is_open(), |this| {

@@ -249,3 +249,10 @@ focus to its first control when it opens (`root.rs`,
 `schedule_initial_focus`), so a dialog opened with a click showed a ring on
 its first button; a Tab or any key press brings the ring back. Re-apply when
 re-vendoring.
+
+## Tab idle fill
+
+Changed by the Quill project in 2026 (`docs/decisions/fruit-design.md`).
+`src/tab/tab.rs`: `Tab::idle_fill` gives an unselected tab its own resting
+fill in place of its variant's, so Fruit design's folder tabs read as a row
+of filled chips. Re-apply when re-vendoring.

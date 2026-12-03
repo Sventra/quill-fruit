@@ -99,7 +99,6 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(m.sidebar_gap))
-            .children(self.fruit_large_title())
             .child(self.sidebar_header(mode, cx))
             .when_some(
                 (self.chat_list.tab == SidebarTab::Chats)
@@ -146,6 +145,20 @@ impl QuillApp {
                     .child(self.calls_list(cx)),
             );
         }
+        // Fruit puts the search field above the folder chips, as the
+        // mockup and Apple's lists do.
+        let search_first = self.fruit_large_title_shown();
+        self.refresh_story_tiles();
+        self.follow_story_pull(cx);
+        let story_stack = if self.search_is_open() {
+            None
+        } else {
+            self.story_compact_stack(cx)
+        };
+        let mut story_stack = Some(story_stack);
+        if search_first && let Some(stack) = story_stack.take() {
+            list = list.child(self.sidebar_search_field(stack, cx));
+        }
         // Searching spans every chat: the folder tabs step aside.
         if !self.search_is_open() {
             list = list.children(self.suggestion_card(cx));
@@ -156,14 +169,9 @@ impl QuillApp {
         // Stories strip: its tiles, and the collapsed stack that takes its
         // place beside the search field once the list scrolls the strip
         // away.
-        self.refresh_story_tiles();
-        self.follow_story_pull(cx);
-        let story_stack = if self.search_is_open() {
-            None
-        } else {
-            self.story_compact_stack(cx)
-        };
-        list = list.child(self.sidebar_search_field(story_stack, cx));
+        if let Some(stack) = story_stack {
+            list = list.child(self.sidebar_search_field(stack, cx));
+        }
         if self.search_is_open() {
             return list.child(self.search_results(focus_visible, window, cx));
         }

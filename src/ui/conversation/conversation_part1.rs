@@ -284,6 +284,11 @@ impl QuillApp {
         // beside it, and the round send button.
         let mut left: Vec<AnyElement> = Vec::new();
         let mut middle_row: Vec<AnyElement> = Vec::new();
+        // The emoji and format buttons: before the field, or at its end in
+        // Fruit's capsule (Messages keeps the emoji inside the field's
+        // trailing edge).
+        let mut pickers: Vec<AnyElement> = Vec::new();
+        let pickers_trail = self.fruit_header_capsules();
         if show_attach {
             left.extend(self.bot_menu_button(cx).map(IntoElement::into_any_element));
             left.push(
@@ -293,7 +298,7 @@ impl QuillApp {
                     cx,
                 ),
             );
-            middle_row.push(
+            pickers.push(
                 Button::new("composer-emoji")
                     .icon(IconName::FaceSlightlySmiling)
                     .ghost()
@@ -309,13 +314,16 @@ impl QuillApp {
                     .into_any_element(),
             );
             if rich_preview.is_none() {
-                middle_row.push(self.format_menu_button(cx).into_any_element());
+                pickers.push(self.format_menu_button(cx).into_any_element());
             }
         } else {
             middle_row.extend(
                 self.ai_compose_button(cx)
                     .map(IntoElement::into_any_element),
             );
+        }
+        if !pickers_trail {
+            middle_row.append(&mut pickers);
         }
         middle_row.extend(rich_preview.map(IntoElement::into_any_element));
         // The field, or its empty seat while the send box holds it.
@@ -324,6 +332,7 @@ impl QuillApp {
         } else {
             self.composer_field(cx).into_any_element()
         });
+        middle_row.append(&mut pickers);
         // Scheduled-messages button while the chat has any
         // (`updateChatHasScheduledMessages`); the bot's reply keyboard or
         // tdesktop's `/` button; the suggest toggle; "Send as"

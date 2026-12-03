@@ -43,6 +43,19 @@ thread_local! {
     static INTEGRATED_GPU: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+/// The mockup's control fills: the tab strip, the search field and an
+/// idle folder chip.
+pub(in crate::ui) const FILL_TABS: f32 = 0.07;
+pub(in crate::ui) const FILL_SEARCH: f32 = 0.08;
+pub(in crate::ui) const FILL_CHIP: f32 = 0.07;
+
+/// A control's fill on Fruit glass: white over the tint, or black where the
+/// glass wears dark ink (Apple's fills follow the text).
+pub(in crate::ui) fn fill(alpha: f32) -> gpui_kit::Hsla {
+    let lightness = if card_ink().is_some() { 0. } else { 1. };
+    gpui_kit::hsla(0., 0., lightness, alpha)
+}
+
 /// The ink cards draw their text in, if Fruit sets one.
 pub(in crate::ui) fn card_ink() -> Option<gpui_kit::Hsla> {
     CARD_INK.with(std::cell::Cell::get)

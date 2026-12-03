@@ -20,9 +20,15 @@ impl QuillApp {
             && self.appearance.fruit.layout == quill::fruit::FruitLayout::Open
     }
 
+    /// Whether the chat list wears Fruit's sidebar: the large title, the
+    /// search above the folder chips, and the white fills.
+    pub(in crate::ui) fn fruit_large_title_shown(&self) -> bool {
+        self.fruit_look().is_on() && self.draws_cards()
+    }
+
     /// The chat list's large title while Fruit draws the cards.
     pub(in crate::ui) fn fruit_large_title(&self) -> Option<AnyElement> {
-        if !self.fruit_look().is_on() || !self.draws_cards() {
+        if !self.fruit_large_title_shown() {
             return None;
         }
         let title = match self.chat_list.tab {

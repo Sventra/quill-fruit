@@ -326,6 +326,27 @@ pub(crate) fn fruit(
         fresnel: style.tune.fresnel * FRUIT_RIM_SHARE,
         ..style.tune
     };
+    // A lit row and a selected tab are a white wash over the pane, as
+    // Apple's selection fills are; menus and panels stay deep enough to
+    // hold their text over anything.
+    let tinted_frost = match role {
+        GlassRole::Menu | GlassRole::Panel => FRUIT_DEEP_FROST,
+        _ => FRUIT_TINTED_FROST,
+    };
+    if matches!(role, GlassRole::Highlight | GlassRole::Selection) {
+        return LensStyle {
+            color: FRUIT_LIT.into(),
+            surface: FRUIT_LIT.into(),
+            tune,
+            material: LensMaterial::Clear {
+                bend,
+                frost: FRUIT_LIT_FROST,
+                blur,
+                blur_mix,
+            },
+            ..style
+        };
+    }
     match glass {
         quill::fruit::FruitGlass::Tinted => LensStyle {
             color: FRUIT_TINT.into(),
@@ -333,7 +354,7 @@ pub(crate) fn fruit(
             tune,
             material: LensMaterial::Clear {
                 bend,
-                frost: frost.max(FRUIT_TINTED_FROST),
+                frost: tinted_frost,
                 blur: blur.max(px(FRUIT_BLUR)),
                 blur_mix,
             },
@@ -364,7 +385,18 @@ const FRUIT_TINT: Rgba = Rgba {
     b: 0.12,
     a: 1.0,
 };
-const FRUIT_TINTED_FROST: f32 = 0.72;
+/// The mockup's pane glass: `rgba(18,14,30,.42)` over a blurred flare.
+const FRUIT_TINTED_FROST: f32 = 0.42;
+/// Menus and panels: their text needs the deeper frost.
+const FRUIT_DEEP_FROST: f32 = 0.72;
+/// A lit row or a selected tab: white at the mockup's 14 to 16%.
+const FRUIT_LIT: Rgba = Rgba {
+    r: 1.0,
+    g: 1.0,
+    b: 1.0,
+    a: 1.0,
+};
+const FRUIT_LIT_FROST: f32 = 0.15;
 const FRUIT_BLUR: f32 = 24.0;
 /// Clear Fruit glass keeps this share of the shipped frost.
 const FRUIT_CLEAR_SHARE: f32 = 0.35;
