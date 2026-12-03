@@ -1,0 +1,12 @@
+[package]
+name = "apple-pack"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "9", default-features = false }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"

@@ -704,6 +704,9 @@ fn preview_images(id: EmojiSetId) -> Option<Vec<Arc<RenderImage>>> {
         EmojiSetId::Twemoji => {
             include_bytes!("../../assets/emoji/sets/emoji-set-twemoji-preview.png")
         }
+        // Apple's art stays out of the repository: its row previews with
+        // the system's faces.
+        EmojiSetId::Apple => return None,
     };
     if let Some(found) = PREVIEWS.with(|p| {
         p.try_borrow().ok().and_then(|previews| {
