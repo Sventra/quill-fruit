@@ -867,11 +867,20 @@ pub fn tray_available() -> bool {
     TRAY.with(|cell| cell.try_borrow().is_ok_and(|state| state.available()))
 }
 
-/// Windows: when the menu a left click asked for opens, unless a double
-/// click comes first.
+/// Windows: where the tray icon's left clicks stand.
 #[cfg(all(feature = "ui", windows))]
-static LEFT_CLICK_MENU_AT: std::sync::Mutex<Option<std::time::Instant>> =
-    std::sync::Mutex::new(None);
+#[derive(Clone, Copy)]
+enum LeftClick {
+    Idle,
+    /// A click asked for the menu; it opens then unless a double click
+    /// comes first.
+    MenuAt(std::time::Instant),
+    /// A double click opened Quill; its own button-up is not a click.
+    DoubleClicked,
+}
+
+#[cfg(all(feature = "ui", windows))]
+static LEFT_CLICK: std::sync::Mutex<LeftClick> = std::sync::Mutex::new(LeftClick::Idle);
 
 /// Windows: the tray icon's left clicks. A click waits the system's
 /// double-click time before its menu opens; a double click cancels that
@@ -890,14 +899,19 @@ fn left_clicks(event: tray_icon::TrayIconEvent) {
             let wait =
                 unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
             let at = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(wait));
-            *crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT) = Some(at);
+            let mut state = crate::locks::lock_or_recover(&LEFT_CLICK);
+            *state = match *state {
+                LeftClick::DoubleClicked => LeftClick::Idle,
+                LeftClick::Idle | LeftClick::MenuAt(_) => LeftClick::MenuAt(at),
+            };
+            drop(state);
             crate::wake::CHROME.poke();
         }
         TrayIconEvent::DoubleClick {
             button: MouseButton::Left,
             ..
         } => {
-            *crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT) = None;
+            *crate::locks::lock_or_recover(&LEFT_CLICK) = LeftClick::DoubleClicked;
             crate::locks::lock_or_recover(&MENU_CLICKS).push("quill-tray-open".to_owned());
             crate::wake::CHROME.poke();
         }
@@ -913,11 +927,16 @@ pub fn left_click_menu_due() -> Option<std::time::Duration> {
     #[cfg(windows)]
     {
         let now = std::time::Instant::now();
-        let at = (*crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT))?;
-        if now < at {
-            return Some(at - now);
+        {
+            let mut state = crate::locks::lock_or_recover(&LEFT_CLICK);
+            let LeftClick::MenuAt(at) = *state else {
+                return None;
+            };
+            if now < at {
+                return Some(at - now);
+            }
+            *state = LeftClick::Idle;
         }
-        *crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT) = None;
         TRAY.with(|cell| {
             if let Ok(slot) = cell.try_borrow()
                 && let Some(tray) = slot.as_ref()
