@@ -416,6 +416,7 @@ mod giveaway_pick_ui;
 mod giveaway_state;
 pub(crate) mod glass;
 mod glass_demo;
+mod goo;
 mod group_admin_panels;
 mod group_admin_settings;
 mod group_call_extras;
