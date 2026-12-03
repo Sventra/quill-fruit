@@ -316,7 +316,9 @@ impl QuillApp {
         );
     }
 
-    /// Show the open chat's translated messages in place of the originals.
+    /// Show the open chat's translated messages in place of the originals,
+    /// and the AI summaries shown in place of their posts (a summary is
+    /// already in the chat's translation language, so it wins).
     pub(in crate::ui) fn apply_chat_translation(
         &self,
         chat_id: ChatId,
@@ -325,11 +327,16 @@ impl QuillApp {
         let Some(session) = self.session() else {
             return;
         };
-        let Some(to) = session.chat_translated_to(chat_id) else {
-            return;
-        };
+        let to = session.chat_translated_to(chat_id);
         let automatic = session.chat_auto_translate(chat_id);
-        for message in messages.iter_mut().filter(|m| automatic || !m.is_outgoing) {
+        for message in messages.iter_mut() {
+            if let Some(summary) = session.shown_summary(chat_id, message.id) {
+                replace_content_text(&mut message.content, &summary.text, &summary.entities);
+                continue;
+            }
+            let Some(to) = to.filter(|_| automatic || !message.is_outgoing) else {
+                continue;
+            };
             if let Some(Translation::Done { text, entities }) =
                 session.message_translation(chat_id, message.id, to)
             {
@@ -338,9 +345,15 @@ impl QuillApp {
         }
     }
 
-    /// The revision the history rows' cache must include.
+    /// The revision the history rows' cache must include: translations
+    /// and summaries (both only grow, so their sum changes with either).
     pub(in crate::ui) fn translate_revision(&self) -> u64 {
-        self.session().map_or(0, |s| s.messages.translate.revision)
+        self.session().map_or(0, |s| {
+            s.messages
+                .translate
+                .revision
+                .wrapping_add(s.messages.summaries.revision)
+        })
     }
 
     /// Per-tick work: keep the open chat's translation going (request what
@@ -348,7 +361,8 @@ impl QuillApp {
     /// no longer offered). Returns whether anything changed.
     pub(in crate::ui) fn pump_translation(&mut self) -> bool {
         let refused = self.end_refused_hide();
-        self.pump_translation_pass() || refused
+        let summaries = self.pump_summaries();
+        self.pump_translation_pass() || refused || summaries
     }
 
     /// The answer to the Hide the bar sent: a refusal (TDLib put the bar

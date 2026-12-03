@@ -432,6 +432,7 @@ impl Session {
         });
         if !same_text {
             self.forget_message_translations(chat_id, message_id);
+            self.forget_message_summary(chat_id, message_id);
         }
         let loaded = self.edit_loaded_message(chat_id, message_id, |message| {
             message.content = content.clone();

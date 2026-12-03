@@ -320,7 +320,7 @@ impl QuillApp {
             Ok(result) => {
                 // The inputs stay live while the check runs: what they hold
                 // now is what is checked and posted.
-                let (link_url, reactions) = self.story_area_text(cx);
+                let (link_url, _) = self.story_area_text(cx);
                 if !result.can_post() {
                     self.stories.composer.set_error(result.user_message());
                     if let Some(kind) = result.premium_limit() {
@@ -335,55 +335,7 @@ impl QuillApp {
                 } else {
                     // Phase 9.5: `target` is the chat the check was asked for,
                     // so the post goes where the eligibility was computed.
-                    let from_story = self.stories.composer.repost_source();
-                    let media = self.stories.composer.media.clone();
-                    if let (Some(live), Some(media)) = (self.live.as_mut(), media) {
-                        let caption = self
-                            .screen
-                            .stories
-                            .composer_caption
-                            .read(cx)
-                            .value()
-                            .to_string();
-                        let privacy = self.screen.stories.composer.privacy;
-                        let user_ids = self.screen.stories.composer.selected_user_ids.clone();
-                        // Phase 9.4: areas are read from the inputs as typed, so
-                        // what lands in the `postStory` JSON is what the UI shows.
-                        let areas = StoryComposer::areas_json(&link_url, &reactions);
-                        let active_period = self.screen.stories.composer.expiry.seconds();
-                        let is_posted_to_chat_page = self.screen.stories.composer.post_to_chat_page;
-                        let protect_content = self.screen.stories.composer.protect_content;
-                        match live.driver.post_story(
-                            target,
-                            media.kind,
-                            &media.path,
-                            &caption,
-                            privacy,
-                            &user_ids,
-                            areas,
-                            active_period,
-                            from_story,
-                            is_posted_to_chat_page,
-                            protect_content,
-                        ) {
-                            Ok(request) => {
-                                // Fresh eligibility for the next post.
-                                live.driver.session.stories.post.check.clear();
-                                // The composer closes; the upload goes on
-                                // in the stories strip.
-                                self.story_post_sent(request, cx);
-                            }
-                            Err(_) => {
-                                self.stories
-                                    .composer
-                                    .set_error(tr(keys::Q_MEDIA_COULD_NOT_SEND_THE_POST));
-                            }
-                        }
-                    } else if self.live.is_none() {
-                        self.stories
-                            .composer
-                            .set_error(tr(keys::Q_MEDIA_DEMO_POSTING_RUNS_WITH_LIVE));
-                    }
+                    self.post_story_after_check(target, cx);
                 }
             }
         }
@@ -454,6 +406,7 @@ impl QuillApp {
         match &composer.stage {
             ComposerStage::Saving { .. } => Some(tr(keys::Q_MEDIA_SAVING).into()),
             ComposerStage::Checking { .. } => Some(tr(keys::Q_MEDIA_CHECKING_ELIGIBILITY).into()),
+            ComposerStage::Mixing { .. } => Some(tr(keys::STORY_PREPARING_VIDEO).into()),
             // A "Post as" list that failed to load says so under the
             // picker (`post_as`), not here.
             ComposerStage::Closed | ComposerStage::Editing | ComposerStage::Failed(_) => None,
@@ -835,6 +788,7 @@ impl QuillApp {
                                 .flex_col()
                                 .gap_1()
                                 .child(media_row)
+                                .children(self.story_music_row(cx))
                                 .child(
                                     div()
                                         .text_xs()

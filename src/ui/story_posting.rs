@@ -64,6 +64,8 @@ struct ComposerContent {
     link_url: String,
     reactions: String,
     expiry: StoryExpiry,
+    /// The picked music file (`story_composer_music.rs`).
+    music: Option<PathBuf>,
 }
 
 /// The composer that is open, as it opened.
@@ -314,6 +316,12 @@ impl QuillApp {
             link_url,
             reactions,
             expiry: self.stories.composer.expiry,
+            music: self
+                .stories
+                .composer
+                .music
+                .picked()
+                .map(|pick| pick.path.clone()),
         }
     }
 

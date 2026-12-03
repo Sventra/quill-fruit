@@ -215,6 +215,13 @@ pub enum ComposerStage {
         request: crate::ids::RequestId,
         target: crate::ids::ChatId,
     },
+    /// The eligibility check passed and the music is being mixed into
+    /// the story's media for `target` (ffmpeg, off the UI thread); the
+    /// mixed files post. Closing the composer drops the work.
+    Mixing {
+        target: crate::ids::ChatId,
+        _job: crate::task_hold::TaskHold,
+    },
     /// `editStory` is out; leaves with its answer.
     Saving { request: crate::ids::RequestId },
     /// Nothing is out and the last press (or a pick) failed or was refused:
@@ -295,6 +302,8 @@ pub struct StoryComposer {
     pub stage: ComposerStage,
     /// What the composer posts: a new story, a repost or an edit.
     pub mode: ComposerMode,
+    /// Music for a new story (`postStory.music`), mixed into its sound.
+    pub music: crate::story_music::StoryMusicSlot,
 }
 
 /// The next opening's id: never 0, never repeated.
@@ -435,6 +444,12 @@ impl StoryComposer {
         });
         self.clear_error();
         true
+    }
+
+    /// Music goes only with a new story of your own media (tdesktop adds
+    /// it in the editor of a new story; edits and reposts keep theirs).
+    pub fn takes_music(&self) -> bool {
+        matches!(self.mode, ComposerMode::New { .. }) && self.media.is_some()
     }
 
     /// `true` when the privacy selector needs at least one picked user.

@@ -76,5 +76,7 @@ same drafts.
 
 - The profile's Add Story button has no Hide entry (tdesktop's top bar
   action hiding); the search field's button does.
+- A draft does not keep the story's music (`story_composer_music.rs`);
+  picking music still counts as a change for the close prompt.
 - The form composer cannot show a visual editor scene; Keep Draft on a
   draft that has one keeps the scene and its files as they were.
