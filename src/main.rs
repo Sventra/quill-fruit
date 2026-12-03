@@ -491,6 +491,7 @@ fn install_main_window_tray(
                     });
                 }
                 tray_waiting.extend(quill::tray::take_tray_actions());
+                let menu_due = quill::tray::left_click_menu_due();
                 let actions = std::mem::take(&mut tray_waiting);
                 for action in actions {
                     let done = tray_window.update(cx, |_, window, cx| match action {
@@ -519,10 +520,14 @@ fn install_main_window_tray(
                         tray_waiting.push(action);
                     }
                 }
+                let reveal_due = (startup_step == quill::tray_reveal::StartupStep::Waiting)
+                    .then_some(quill::tray_reveal::LOOK_AGAIN);
                 Some(ui::PassEnd {
                     work_left: false,
-                    due: (startup_step == quill::tray_reveal::StartupStep::Waiting)
-                        .then_some(quill::tray_reveal::LOOK_AGAIN),
+                    due: match (reveal_due, menu_due) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    },
                 })
             })
             .await;

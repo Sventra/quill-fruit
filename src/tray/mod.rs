@@ -621,6 +621,11 @@ impl Tray {
         let builder = tray_icon::TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("Quill");
+        // Windows: a left click opens the menu only once a double click
+        // can no longer follow (`left_click_menu_due`); a double click
+        // opens Quill. The menu's own loop would swallow the second click.
+        #[cfg(windows)]
+        let builder = builder.with_menu_on_left_click(false);
         // Templated icons exist on macOS only.
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(icon);
@@ -634,6 +639,8 @@ impl Tray {
                 crate::wake::CHROME.poke();
             },
         )));
+        #[cfg(windows)]
+        tray_icon::TrayIconEvent::set_event_handler(Some(left_clicks));
         Some(Self {
             icon: tray,
             notifications_item,
@@ -858,6 +865,72 @@ pub fn tray_available() -> bool {
 #[cfg(all(feature = "ui", target_os = "linux"))]
 pub fn tray_available() -> bool {
     TRAY.with(|cell| cell.try_borrow().is_ok_and(|state| state.available()))
+}
+
+/// Windows: when the menu a left click asked for opens, unless a double
+/// click comes first.
+#[cfg(all(feature = "ui", windows))]
+static LEFT_CLICK_MENU_AT: std::sync::Mutex<Option<std::time::Instant>> =
+    std::sync::Mutex::new(None);
+
+/// Windows: the tray icon's left clicks. A click waits the system's
+/// double-click time before its menu opens; a double click cancels that
+/// and opens Quill.
+#[cfg(all(feature = "ui", windows))]
+fn left_clicks(event: tray_icon::TrayIconEvent) {
+    use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
+    match event {
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } => {
+            // SAFETY: GetDoubleClickTime takes no arguments and only reads
+            // a system setting.
+            let wait =
+                unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
+            let at = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(wait));
+            *crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT) = Some(at);
+            crate::wake::CHROME.poke();
+        }
+        TrayIconEvent::DoubleClick {
+            button: MouseButton::Left,
+            ..
+        } => {
+            *crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT) = None;
+            crate::locks::lock_or_recover(&MENU_CLICKS).push("quill-tray-open".to_owned());
+            crate::wake::CHROME.poke();
+        }
+        _ => {}
+    }
+}
+
+/// Opens the menu a left click asked for once its double-click time is up
+/// (Windows), and says how long until then otherwise. Runs on the UI
+/// thread: the menu's loop runs here until it closes.
+#[cfg(feature = "ui")]
+pub fn left_click_menu_due() -> Option<std::time::Duration> {
+    #[cfg(windows)]
+    {
+        let now = std::time::Instant::now();
+        let at = (*crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT))?;
+        if now < at {
+            return Some(at - now);
+        }
+        *crate::locks::lock_or_recover(&LEFT_CLICK_MENU_AT) = None;
+        TRAY.with(|cell| {
+            if let Ok(slot) = cell.try_borrow()
+                && let Some(tray) = slot.as_ref()
+            {
+                tray.icon.show_menu();
+            }
+        });
+        None
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 /// Ids of the tray menu items clicked since the last drain (the menu
