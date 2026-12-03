@@ -340,7 +340,19 @@ impl QuillApp {
         } else {
             self.composer_field(cx).into_any_element()
         });
-        middle_row.append(&mut pickers);
+        // In the capsule the pickers sit in one line's height at the row's
+        // foot, so they centre on the send button's line at any field height.
+        if pickers_trail && !pickers.is_empty() {
+            middle_row.push(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(FRUIT_CAPSULE - 2. * FRUIT_FIELD_INSET_Y))
+                    .children(pickers)
+                    .into_any_element(),
+            );
+        }
         // Scheduled-messages button while the chat has any
         // (`updateChatHasScheduledMessages`); the bot's reply keyboard or
         // tdesktop's `/` button; the suggest toggle; "Send as"
@@ -435,6 +447,7 @@ impl QuillApp {
                                 .relative()
                                 .flex()
                                 .items_end()
+                                .min_h(px(FRUIT_CAPSULE - 2. * FRUIT_FIELD_INSET_Y))
                                 .gap(px(self.density().composer_gap))
                                 .children(middle_row),
                         )
