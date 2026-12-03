@@ -220,91 +220,31 @@ impl Drip {
     }
 }
 
-fn cubic(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
-    let u = 1.0 - t;
-    let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-    (
-        a * p0.0 + b * p1.0 + c * p2.0 + d * p3.0,
-        a * p0.1 + b * p1.1 + c * p2.1 + d * p3.1,
-    )
-}
-
-/// Where a sampled curve crosses `v` on the axis `axis` picks (0 for x, 1
-/// for y): the other coordinate there.
-fn cross_at(curve: &[(f32, f32)], axis: usize, v: f32) -> Option<f32> {
-    let along = |p: (f32, f32)| if axis == 0 { p.0 } else { p.1 };
-    let across = |p: (f32, f32)| if axis == 0 { p.1 } else { p.0 };
-    curve.windows(2).find_map(|pair| {
-        let [a, b] = pair else { return None };
-        let (va, vb) = (along(*a), along(*b));
-        let inside = (va <= v && v <= vb) || (vb <= v && v <= va);
-        inside.then(|| {
-            let t = if (vb - va).abs() < f32::EPSILON {
-                0.0
-            } else {
-                (v - va) / (vb - va)
-            };
-            across(*a) + (across(*b) - across(*a)) * t
-        })
-    })
-}
-
-impl Neck {
-    /// The neck as slices one pixel deep across the drip's axis: each
-    /// `(along, from, to)`, in the anchor box's coordinates.
-    fn slices(&self, vertical: bool) -> Vec<(f32, f32, f32)> {
-        const STEPS: usize = 48;
-        let sample = |p0, p1, p2, p3| -> Vec<(f32, f32)> {
-            (0..=STEPS)
-                .map(|i| cubic(p0, p1, p2, p3, i as f32 / STEPS as f32))
-                .collect()
-        };
-        let one = sample(self.a1, self.a1_handle, self.b1_handle, self.b1);
-        let other = sample(self.a2, self.a2_handle, self.b2_handle, self.b2);
-        let axis = usize::from(vertical);
-        let along = |p: (f32, f32)| if vertical { p.1 } else { p.0 };
-        let ends = [self.a1, self.a2, self.b1, self.b2].map(along);
-        let low = ends.iter().copied().fold(f32::INFINITY, f32::min).floor();
-        let high = ends
-            .iter()
-            .copied()
-            .fold(f32::NEG_INFINITY, f32::max)
-            .ceil();
-        let mut slices = Vec::new();
-        let mut v = low;
-        while v < high {
-            let mid = v + 0.5;
-            if let (Some(a), Some(b)) = (cross_at(&one, axis, mid), cross_at(&other, axis, mid)) {
-                slices.push((v, a.min(b), a.max(b)));
-            }
-            v += 1.0;
-        }
-        slices
-    }
-}
-
 /// The neck, painted with `color` over the anchor box it is measured in:
 /// lay it as an absolute, full-size child of that box, after the anchor,
 /// so it covers both rims where they meet and the two read as one shape.
-/// Painted as one-pixel slices: this renderer draws no paths here.
-pub(in crate::ui) fn neck(neck: Neck, color: Hsla, vertical: bool) -> impl IntoElement {
+pub(in crate::ui) fn neck(neck: Neck, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             let origin = bounds.origin;
-            for (v, from, to) in neck.slices(vertical) {
-                let slice = if vertical {
-                    Bounds::new(
-                        point(origin.x + px(from), origin.y + px(v)),
-                        size(px(to - from), px(1.)),
-                    )
-                } else {
-                    Bounds::new(
-                        point(origin.x + px(v), origin.y + px(from)),
-                        size(px(1.), px(to - from)),
-                    )
-                };
-                window.paint_quad(fill(slice, color));
+            let point_at = |(x, y): (f32, f32)| point(origin.x + px(x), origin.y + px(y));
+            let mut path = PathBuilder::fill();
+            path.move_to(point_at(neck.a1));
+            path.cubic_bezier_to(
+                point_at(neck.b1),
+                point_at(neck.a1_handle),
+                point_at(neck.b1_handle),
+            );
+            path.line_to(point_at(neck.b2));
+            path.cubic_bezier_to(
+                point_at(neck.a2),
+                point_at(neck.b2_handle),
+                point_at(neck.a2_handle),
+            );
+            path.close();
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
             }
         },
     )
@@ -312,13 +252,6 @@ pub(in crate::ui) fn neck(neck: Neck, color: Hsla, vertical: bool) -> impl IntoE
     .top_0()
     .left_0()
     .size_full()
-}
-
-impl Drip {
-    /// Whether the drip runs up or down, so its neck slices are rows.
-    pub(in crate::ui) fn vertical(&self) -> bool {
-        self.edge.vertical()
-    }
 }
 
 #[cfg(test)]

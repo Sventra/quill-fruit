@@ -90,7 +90,7 @@ impl QuillApp {
             .flex_none()
             .children(drop)
             .child(capsule)
-            .children(neck.map(|neck| goo::neck(neck, color, AI_DRIP.vertical())))
+            .children(neck.map(|neck| goo::neck(neck, color)))
             .into_any_element()
     }
 

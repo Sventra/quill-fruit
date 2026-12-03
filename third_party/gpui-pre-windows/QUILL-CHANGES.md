@@ -698,3 +698,9 @@ own like the glass (`build.rs`, `ShaderModule::Flare`), and a pipeline the
 renderer builds on the first frame with a flare. One that fails to build is
 logged once and draws nothing, so the still picture under it shows.
 `the_flare_shaders_build` compiles it on WARP.
+
+- `src/directx_renderer.rs` `draw_paths`: binds the path curve and paint
+  buffers (slots 2 and 3) again before every path batch. The glass pass
+  (`backdrop_glass`) binds its own resources there and never puts them
+  back, so every path drawn after a lens (a text field's selection, a
+  drawn shape) read no curves and painted nothing.

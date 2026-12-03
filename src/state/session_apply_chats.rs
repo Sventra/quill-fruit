@@ -210,11 +210,15 @@ impl Session {
         chat.message_auto_delete_time = message_auto_delete_time;
         // Phase C3a: the chat's active video chat (`videoChat`,
         // schema 1.8.67, lines 3576 / 3579).
-        chat.video_chat = video_chat.map(|v| VideoChatInfo {
-            group_call_id: v.group_call_id,
-            has_participants: v.has_participants,
-            default_participant_id: v.default_participant_id,
-        });
+        // A `videoChat` with group call id 0 means there is none
+        // (`updateChatVideoChat` drops it the same way).
+        chat.video_chat = video_chat
+            .filter(|v| v.group_call_id != 0)
+            .map(|v| VideoChatInfo {
+                group_call_id: v.group_call_id,
+                has_participants: v.has_participants,
+                default_participant_id: v.default_participant_id,
+            });
         // Slice G2: `chat.has_welcome_messages` (schema 1.8.67,
         // line 3627).
         self.groups

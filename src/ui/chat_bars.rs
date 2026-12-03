@@ -622,10 +622,21 @@ impl QuillApp {
                             div()
                                 .text_sm()
                                 .font_medium()
-                                .text_color(text_primary())
+                                .text_color(
+                                    crate::ui::fruit::card_label()
+                                        .unwrap_or_else(|| text_primary().into()),
+                                )
                                 .child(title),
                         )
-                        .child(div().text_xs().text_color(text_muted()).child(sub)),
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(
+                                    crate::ui::fruit::card_secondary_label()
+                                        .unwrap_or_else(|| text_muted().into()),
+                                )
+                                .child(sub),
+                        ),
                 )
                 .child(
                     Button::new("voice-chat-bar-join")

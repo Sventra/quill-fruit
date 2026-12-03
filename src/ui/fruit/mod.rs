@@ -255,6 +255,21 @@ pub(in crate::ui) fn card_ink() -> Option<gpui_kit::Hsla> {
     CARD_INK.with(std::cell::Cell::get)
 }
 
+/// Text on Fruit's glass cards, `None` without Fruit: the card's ink
+/// (dark where the glass is clear over a pale sky), or Apple's label.
+pub(in crate::ui) fn card_label() -> Option<gpui_kit::Hsla> {
+    is_on().then(|| card_ink().unwrap_or_else(|| apple::rgb(apple::LABEL)))
+}
+
+/// Secondary text on Fruit's glass cards (subtitles, hints), `None`
+/// without Fruit: the card's ink or label, at Apple's secondary strength.
+pub(in crate::ui) fn card_secondary_label() -> Option<gpui_kit::Hsla> {
+    card_label().map(|ink| ink.opacity(SECONDARY_LABEL_SHARE))
+}
+
+/// How strong secondary text is against its label.
+const SECONDARY_LABEL_SHARE: f32 = 0.72;
+
 impl QuillApp {
     /// Whether this machine's GPU is integrated (false until a window has
     /// reported its GPU).
