@@ -45,7 +45,7 @@ impl QuillApp {
             Some(_) => RowInk::on_glass(selected, rest_fill, base_muted, cx.theme()),
             None => RowInk::of(
                 selected,
-                quill::layout_style::SelectedRow::Tint,
+                self.selected_row(),
                 rest_fill,
                 base_muted,
                 cx.theme(),
