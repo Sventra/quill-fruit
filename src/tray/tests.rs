@@ -535,3 +535,69 @@ fn badge_count_skips_topics_of_a_forum_the_user_left() {
     with_totals(&mut session);
     assert_eq!(badge_count(&session, &BadgePrefs::default()), 44 + 30);
 }
+
+#[cfg(feature = "ui")]
+mod left_clicks {
+    use super::super::{IconPress, LeftClick, left_click_menu_wait, left_click_step};
+    use std::time::{Duration, Instant};
+
+    const DOUBLE: Duration = Duration::from_millis(500);
+
+    fn run(presses: &[IconPress], now: Instant) -> (LeftClick, bool) {
+        presses
+            .iter()
+            .fold((LeftClick::Idle, false), |(state, opened), press| {
+                let (next, opens) = left_click_step(state, *press, now, DOUBLE);
+                (next, opened || opens)
+            })
+    }
+
+    #[test]
+    fn a_click_opens_the_menu_after_the_double_click_time() {
+        let now = Instant::now();
+        let (state, opened) = run(&[IconPress::LeftDown, IconPress::LeftUp], now);
+        assert!(!opened);
+        assert_eq!(left_click_menu_wait(state, now), Some(DOUBLE));
+        assert_eq!(
+            left_click_menu_wait(state, now + DOUBLE),
+            Some(Duration::ZERO)
+        );
+    }
+
+    #[test]
+    fn a_double_click_opens_quill_and_no_menu() {
+        use IconPress::*;
+        let now = Instant::now();
+        let (state, opened) = run(&[LeftDown, LeftUp, LeftDouble, LeftUp], now);
+        assert!(opened);
+        assert_eq!(state, LeftClick::Idle);
+    }
+
+    #[test]
+    fn a_lost_button_up_does_not_eat_the_next_click() {
+        use IconPress::*;
+        let now = Instant::now();
+        let (state, _) = run(&[LeftDown, LeftUp, LeftDouble, LeftDown, LeftUp], now);
+        assert_eq!(state, LeftClick::MenuAt(now + DOUBLE));
+    }
+
+    #[test]
+    fn another_button_cancels_the_pending_menu() {
+        use IconPress::*;
+        let now = Instant::now();
+        let (state, _) = run(&[LeftDown, LeftUp, OtherDown], now);
+        assert_eq!(left_click_menu_wait(state, now + DOUBLE), None);
+    }
+
+    #[test]
+    fn a_triple_click_opens_quill_once_and_then_the_menu() {
+        use IconPress::*;
+        let now = Instant::now();
+        let (state, opened) = run(
+            &[LeftDown, LeftUp, LeftDouble, LeftUp, LeftDown, LeftUp],
+            now,
+        );
+        assert!(opened);
+        assert_eq!(state, LeftClick::MenuAt(now + DOUBLE));
+    }
+}
