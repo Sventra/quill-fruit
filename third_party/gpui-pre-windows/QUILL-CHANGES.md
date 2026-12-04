@@ -700,10 +700,12 @@ logged once and draws nothing, so the still picture under it shows.
 `the_flare_shaders_build` compiles it on WARP.
 
 - `src/directx_renderer.rs` `draw_paths`: binds the path curve and paint
-  buffers (slots 2 and 3) again before every path batch. The glass pass
-  (`backdrop_glass`) binds its own resources there and never puts them
-  back, so every path drawn after a lens (a text field's selection, a
-  drawn shape) read no curves and painted nothing.
+  buffers (slots 2 and 3) right before every path batch, and is the only
+  place that binds them (the upload no longer does). Any pass that uses
+  slots 2 and 3 (the glass pass `backdrop_glass`, the NV12 surfaces in
+  `yuv_surfaces`) leaves its own resources or nothing there, so a path
+  drawn after a lens or a video frame (a text field's selection, a drawn
+  shape) read no curves and painted nothing.
 
 - `clipboard.rs`: an image write also puts a 24-bit `CF_DIB` on the
   clipboard. The registered "PNG" format alone pastes nowhere in most
