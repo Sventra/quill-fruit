@@ -538,7 +538,7 @@ fn badge_count_skips_topics_of_a_forum_the_user_left() {
 
 #[cfg(feature = "ui")]
 mod left_clicks {
-    use super::super::{IconPress, LeftClick, left_click_menu_wait, left_click_step};
+    use super::super::left_click::{IconPress, LeftClick, left_click_menu_wait, left_click_step};
     use std::time::{Duration, Instant};
 
     const DOUBLE: Duration = Duration::from_millis(500);
