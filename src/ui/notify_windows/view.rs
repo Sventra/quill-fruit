@@ -33,6 +33,9 @@ const TEXT_RIGHT_WITH_MEDIA: f32 = MEDIA_RIGHT + MEDIA_SIZE + 8.0;
 /// `hiddenUserpicPlaceholder`, the app logo).
 static LOGO_PNG: &[u8] = include_bytes!("../../../assets/icons/hicolor/128x128/apps/quill.png");
 
+#[path = "view_fruit.rs"]
+mod fruit_card;
+
 #[derive(Clone)]
 pub(super) enum Content {
     Message {
@@ -208,6 +211,9 @@ impl NotifyView {
         } else {
             title
         };
+        if crate::ui::fruit::is_on() {
+            return self.render_fruit_message(title, body, picture, media, cx);
+        }
         div()
             .relative()
             .h(px(MIN_HEIGHT))
@@ -340,13 +346,16 @@ impl NotifyView {
 }
 
 fn logo() -> impl IntoElement {
+    logo_sized(PHOTO_SIZE)
+}
+
+/// The Quill logo, `size` square and round.
+fn logo_sized(size: f32) -> Img {
     static LOGO: std::sync::OnceLock<Arc<Image>> = std::sync::OnceLock::new();
     let image = LOGO
         .get_or_init(|| Arc::new(Image::from_bytes(ImageFormat::Png, LOGO_PNG.to_vec())))
         .clone();
-    img(ImageSource::Image(image))
-        .size(px(PHOTO_SIZE))
-        .rounded_full()
+    img(ImageSource::Image(image)).size(px(size)).rounded_full()
 }
 
 impl Render for NotifyView {
@@ -358,9 +367,15 @@ impl Render for NotifyView {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(theme.background)
-            .border_1()
-            .border_color(theme.border)
+            .map(|root| {
+                if crate::ui::fruit::is_on() {
+                    Self::fruit_card(root, theme)
+                } else {
+                    root.bg(theme.background)
+                        .border_1()
+                        .border_color(theme.border)
+                }
+            })
             .opacity(self.opacity.clamp(0.0, 1.0));
         match self.content.clone() {
             Content::Message {

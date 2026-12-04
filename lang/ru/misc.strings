@@ -270,6 +270,7 @@
 "qll_misc_loading_the_day" = "Загрузка дня…";
 "qll_misc_loading_wallpapers" = "Загрузка обоев…";
 "qll_misc_loading_your_emoji_packs" = "Загрузка ваших наборов эмодзи";
+"qll_misc_notify_now" = "сейчас";
 "qll_misc_wait_for_the_dictionary_download" = "Дождитесь завершения загрузки текущего словаря.";
 "qll_misc_you_have_no_emoji_packs" = "У вас нет наборов эмодзи";
 "qll_misc_location" = "📍 Местоположение";
