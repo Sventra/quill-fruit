@@ -744,16 +744,11 @@ pub(in crate::ui) fn session_history_row(
                 }))
             })
             .when_some(keyboard, |this, keyboard| this.child(keyboard))
-            // Under media the reactions row (with the time) keeps the
-            // caption's inset, off the picture and the bubble's edge.
             .when_some(chip_row, |this, chips| {
-                this.child(
-                    div()
-                        .when(media_led, |row| {
-                            row.px(crate::ui::fruit::media_text_inset()).pt_1p5().pb_2()
-                        })
-                        .child(chips),
-                )
+                this.child(chips.when(
+                    media_led && !bubbleless,
+                    super::reaction_chip_row::under_media,
+                ))
             })
             .into_any_element(),
     )

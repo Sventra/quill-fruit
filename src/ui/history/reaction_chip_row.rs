@@ -22,6 +22,14 @@ pub(super) fn album_reactions_owner<'a>(
         .find(|message| has_reactions(message))
 }
 
+/// Reactions under edge-to-edge media inside a bubble (a photo, an
+/// album): the caption's side inset and tdesktop's `msgPadding.bottom`
+/// below, so they sit off the picture and the bubble's edge. Outside a
+/// bubble they stay flush with the media.
+pub(in crate::ui) fn under_media(chips: Stateful<Div>) -> Stateful<Div> {
+    chips.px(crate::ui::fruit::media_text_inset()).pb_2()
+}
+
 /// Where a reaction row stands.
 #[derive(Clone, Copy)]
 pub(in crate::ui) enum ChipPlace<'a> {

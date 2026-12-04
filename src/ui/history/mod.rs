@@ -389,7 +389,7 @@ pub(super) fn album_history_row(
             )
         })
         .when_some(chip_row, |this, chips| {
-            this.child(chips.when(!bubbleless, |chips| chips.px_2().pb_1()))
+            this.child(chips.when(!bubbleless, reaction_chip_row::under_media))
         })
         .into_any_element();
     session_bubble_quoted(
