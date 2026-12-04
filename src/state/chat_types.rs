@@ -259,6 +259,29 @@ pub struct VideoChatInfo {
     pub default_participant_id: Option<MessageSender>,
 }
 
+/// What a chat's voice chat is, for everything that shows it: the chat
+/// list badge, the bar over the history and the header button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCall {
+    /// No call (or `videoChat` with group call id 0).
+    None,
+    /// A call nobody is in: the header button joins it, unlit, and no bar
+    /// shows (tdesktop `GroupCallBarContentByCall`: `shown = count > 0`).
+    Empty,
+    /// Someone is in it: the bar, the badge and a lit button.
+    Live,
+}
+
+impl ChatCall {
+    pub fn of(video_chat: Option<&VideoChatInfo>) -> Self {
+        match video_chat {
+            Some(call) if call.group_call_id != 0 && call.has_participants => Self::Live,
+            Some(call) if call.group_call_id != 0 => Self::Empty,
+            _ => Self::None,
+        }
+    }
+}
+
 /// The administrator rights of the viewer's own membership
 /// (`chatAdministratorRights`, TDLib 1.8.67, schema line 1092). Each is
 /// `Some` only when the rights block parsed; `None` means the right is not

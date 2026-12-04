@@ -98,13 +98,27 @@ impl TitleBadge {
 /// the call exists and has participants. A scheduled or empty call shows
 /// nothing.
 pub fn shows_call_badge(video_chat: Option<&crate::state::VideoChatInfo>) -> bool {
-    video_chat.is_some_and(|call| call.group_call_id != 0 && call.has_participants)
+    crate::state::ChatCall::of(video_chat) == crate::state::ChatCall::Live
 }
 
 #[cfg(test)]
 mod tests {
     use super::{TitleBadge, VerificationStatus, header_badges, shows_call_badge, title_badge};
     use crate::state::VideoChatInfo;
+
+    #[test]
+    fn chat_call_reads_id_zero_as_no_call() {
+        use crate::state::ChatCall;
+        let call = |id, people| VideoChatInfo {
+            group_call_id: id,
+            has_participants: people,
+            default_participant_id: None,
+        };
+        assert_eq!(ChatCall::of(None), ChatCall::None);
+        assert_eq!(ChatCall::of(Some(&call(0, true))), ChatCall::None);
+        assert_eq!(ChatCall::of(Some(&call(7, false))), ChatCall::Empty);
+        assert_eq!(ChatCall::of(Some(&call(7, true))), ChatCall::Live);
+    }
 
     #[test]
     fn call_badge_needs_a_call_with_participants() {

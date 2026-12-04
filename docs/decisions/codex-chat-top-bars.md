@@ -22,7 +22,7 @@ Gap-audit batch 8: the bars tdesktop stacks under the chat header.
 - Report spam and leave: `reportChat` then `leaveChat`; the bar then vanishes with the chat.
 - Unarchive: `addChatToList(main)` + reset notification settings (schema comment on `can_unarchive`).
 - Join-requests bar: up to three requester avatars + "N join requests"; shown only when the viewer can invite users. Click opens a box fed by `getChatJoinRequests` with per-row "Add to Group/Channel" / "Dismiss" (`processChatJoinRequest`, existing driver path) and tdesktop's "requested to join today at HH:MM" status.
-- Voice-chat bar: for `chat.video_chat` when the viewer is not in a call: "Voice Chat" / "Live Stream", "Active now" or "Click to join", Join button (existing join flow). Participant counts are not in `chat.video_chat`, so none are shown.
+- Voice-chat bar: for a call someone is in (`ChatCall::Live`: `chat.video_chat.has_participants`) when the viewer is not in a call: "Voice Chat" / "Live Stream", "Active now", Join button (existing join flow). As in tdesktop (`GroupCallBarContentByCall`: `shown = (count > 0) || (scheduleDate != 0)`), a call nobody is in shows no bar; the header button ("Join voice chat", unlit) joins it. Scheduled calls are not known before joining (`GroupCallDetails` has no schedule date yet), so they show no bar either. Participant counts are not in `chat.video_chat`, so none are shown.
 
 ### Not done
 - Account-info notice of ReportAddBlock (`account_info`: registration date, country), emoji-status notice, business-bot manage bar, translate bar (batch 7 hook), `processChatJoinRequests` bulk and emoji-status/premium header badges. Pinned bar and header ⋮ menu items in the section are untouched.
