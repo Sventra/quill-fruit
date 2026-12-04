@@ -714,3 +714,7 @@ logged once and draws nothing, so the still picture under it shows.
   `WM_RENDERFORMAT`, so a copy decodes nothing on the UI thread unless an
   app pastes it; `WM_RENDERALLFORMATS` renders it on quit and
   `WM_DESTROYCLIPBOARD` drops it (`ClipboardRender::{Idle, Pending}`).
+
+- `src/window.rs`: a `Blurred` window also asks DWM for the system's rounded
+  corners (`DWMWA_WINDOW_CORNER_PREFERENCE`), which clip its blur too.
+  Quill's Fruit notification banners are the only such windows.

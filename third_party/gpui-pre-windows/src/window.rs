@@ -1047,6 +1047,9 @@ impl PlatformWindow for WindowsWindow {
             }
             WindowBackgroundAppearance::Blurred => {
                 set_window_composition_attribute(hwnd, Some((0, 0, 0, 0)), 4);
+                // QUILL: a blurred window (Quill's notification banners) takes
+                // the system's rounded corners, which also clip the blur.
+                round_corners(hwnd);
             }
             WindowBackgroundAppearance::MicaBackdrop => {
                 // DWMSBT_MAINWINDOW => MicaBase
@@ -1769,6 +1772,24 @@ fn retrieve_window_placement(
     let bounds = bounds.to_device_pixels(display.scale_factor());
     placement.rcNormalPosition = calculate_window_rect(bounds, border_offset);
     Ok(placement)
+}
+
+/// Windows 11: asks DWM for the system's rounded window corners. Older
+/// systems ignore the attribute.
+fn round_corners(hwnd: HWND) {
+    // DWMWCP_ROUND
+    let preference: u32 = 2;
+    // SAFETY: a plain attribute write on our own window; a failure (older
+    // Windows) leaves square corners.
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &preference as *const _ as *const _,
+            std::mem::size_of_val(&preference) as u32,
+        )
+        .ok();
+    }
 }
 
 fn dwm_set_window_composition_attribute(hwnd: HWND, backdrop_type: u32) {

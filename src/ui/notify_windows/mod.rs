@@ -527,7 +527,13 @@ impl QuillApp {
                     is_resizable: false,
                     is_minimizable: false,
                     display_id: Some(display_id),
-                    window_background: WindowBackgroundAppearance::Transparent,
+                    // Fruit: the system's blur and rounded corners behind a
+                    // translucent tint, as a macOS banner.
+                    window_background: if crate::ui::fruit::is_on() {
+                        WindowBackgroundAppearance::Blurred
+                    } else {
+                        WindowBackgroundAppearance::Transparent
+                    },
                     ..Default::default()
                 },
                 // Every window gets the kit's Root, as the main window does:

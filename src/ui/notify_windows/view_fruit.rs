@@ -5,8 +5,6 @@
 
 use super::*;
 
-/// The card's corners (macOS notification banners).
-const RADIUS: f32 = 18.0;
 /// Inside the card's edge.
 const PAD: f32 = 14.0;
 /// The chat's photo, and the app badge on its corner.
@@ -18,21 +16,14 @@ const THUMB: f32 = 40.0;
 const CLOSE: f32 = 20.0;
 
 impl NotifyView {
-    /// The card's own frame: the window is transparent, so the card is
-    /// the only thing painted.
+    /// The card's own fill: a translucent tint over the system's blur
+    /// (the window asks for it, with rounded corners and the system's
+    /// hairline edge).
     pub(super) fn fruit_card(
         root: Stateful<Div>,
         theme: &gpui_kit::component::theme::Theme,
     ) -> Stateful<Div> {
-        let edge = if theme.is_dark() {
-            gpui_kit::white().opacity(0.12)
-        } else {
-            gpui_kit::black().opacity(0.08)
-        };
-        root.rounded(px(RADIUS))
-            .bg(theme.popover.opacity(0.94))
-            .border_1()
-            .border_color(edge)
+        root.bg(theme.popover.opacity(0.62))
     }
 
     pub(super) fn render_fruit_message(
