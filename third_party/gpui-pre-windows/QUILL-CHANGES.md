@@ -693,6 +693,10 @@ snapshot lost. `src/window.rs` forwards `snapshot_max_side`,
 `src/backdrop_glass.rs`: `max_atlas_side` is shared with the snapshot pool. `src/shaders.hlsl`: bit 2 of the
 polychrome flags divides the sample by its alpha.
 
-- `clipboard.rs`: an image write also puts a 24-bit `CF_DIB` on the
-  clipboard. The registered "PNG" format alone pastes nowhere in most
-  Windows apps.
+- `clipboard.rs`, `platform.rs`: an image write also promises a 24-bit
+  `CF_DIB` (delayed rendering). The registered "PNG" format alone pastes
+  nowhere in most Windows apps. The hidden platform window owns the
+  clipboard and builds the bitmap (transparent pixels over white) only on
+  `WM_RENDERFORMAT`, so a copy decodes nothing on the UI thread unless an
+  app pastes it; `WM_RENDERALLFORMATS` renders it on quit and
+  `WM_DESTROYCLIPBOARD` drops it (`ClipboardRender::{Idle, Pending}`).
