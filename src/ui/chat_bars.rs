@@ -20,6 +20,7 @@ use gpui_kit::*;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr, tr_with, trn};
 use quill::local_time::{civil_local, day_label, hhmm, now_unix};
+use quill::state::ChatCall;
 use quill::state::JoinRequestFetch;
 use quill::telegram::envelope::{ChatActionBar, ChatKind};
 
@@ -572,29 +573,29 @@ impl QuillApp {
     // ----- voice chat ----------------------------------------------------
 
     /// tdesktop's group-call bar for a live voice chat the viewer has not
-    /// joined: title, who is in it, and Join. A call nobody is in shows no
-    /// bar: the header's voice chat button still joins it.
+    /// joined: title, who is in it, and Join. Only for `ChatCall::Live`:
+    /// the header's voice chat button joins an empty call.
     fn voice_chat_bar(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.session()?
-            .chats
-            .get(&chat_id.0)?
-            .video_chat
-            .as_ref()
-            .filter(|call| call.has_participants)?;
+        self.chat_call(chat_id).eq(&ChatCall::Live).then_some(())?;
         self.voice_chat_bar_body(chat_id, cx)
+    }
+
+    /// The chat's voice chat, as `ChatCall`.
+    pub(in crate::ui) fn chat_call(&self, chat_id: ChatId) -> ChatCall {
+        ChatCall::of(
+            self.session()
+                .and_then(|s| s.chats.get(&chat_id.0))
+                .and_then(|chat| chat.video_chat.as_ref()),
+        )
     }
 
     /// `voice_chat_bar` past its cheap check. A debug build reserves this
     /// builder's whole frame on entry, so frames that show nothing skip
     /// it (docs/decisions/main-thread-stack.md).
-    /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn voice_chat_bar_body(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let chat = session.chats.get(&chat_id.0)?;
-        chat.video_chat
-            .as_ref()
-            .filter(|call| call.has_participants)?;
         if session
             .calls
             .active_group_call

@@ -216,6 +216,17 @@ fn plain(text: &str) -> SharedString {
         .into()
 }
 
+/// The header's voice chat button label: any call joins (the click joins
+/// it); only with none does it start one.
+pub(in crate::ui) fn voice_chat_button_label(call: quill::state::ChatCall) -> &'static str {
+    match call {
+        quill::state::ChatCall::Empty | quill::state::ChatCall::Live => {
+            tr(keys::Q_CHAT_JOIN_VOICE_CHAT)
+        }
+        quill::state::ChatCall::None => tr(keys::Q_CHAT_START_VOICE_CHAT),
+    }
+}
+
 impl QuillApp {
     /// The chat's call button for a chat that may have no video chat yet:
     /// a menu for a manager (`TopBarWidget::groupCall`), otherwise the
@@ -223,20 +234,17 @@ impl QuillApp {
     pub(in crate::ui) fn chat_voice_chat_button(
         &self,
         chat_id: ChatId,
-        voice_live: bool,
+        call: quill::state::ChatCall,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        use quill::state::ChatCall;
         let facts = self.rtmp_start_facts(chat_id);
         let entries = start_entries(facts);
-        let label = if voice_live {
-            tr(keys::Q_CHAT_JOIN_VOICE_CHAT)
-        } else {
-            tr(keys::Q_CHAT_START_VOICE_CHAT)
-        };
+        let label = voice_chat_button_label(call);
         let button = Button::new("chat-voice-chat")
             .icon(IconName::AudioLines)
             .ghost()
-            .when(voice_live, |button| button.selected(true))
+            .when(call == ChatCall::Live, |button| button.selected(true))
             .tooltip(label)
             .accessibility_label(label);
         if entries.is_empty() {

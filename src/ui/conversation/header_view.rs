@@ -117,7 +117,7 @@ impl QuillApp {
         // Phase C3a: voice-chat affordance for groups/channels — join the
         // live voice chat, or start one when none is live. Signaling only
         // (no audio transport yet).
-        let (voice_ok, voice_live) = self
+        let (voice_ok, call) = self
             .session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|c| {
@@ -125,16 +125,9 @@ impl QuillApp {
                     c.kind,
                     ChatKind::BasicGroup { .. } | ChatKind::Supergroup { .. }
                 );
-                // Lit while someone is in the call; an empty one still joins.
-                (
-                    kind_ok,
-                    kind_ok
-                        && c.video_chat
-                            .as_ref()
-                            .is_some_and(|call| call.has_participants),
-                )
+                (kind_ok, quill::state::ChatCall::of(c.video_chat.as_ref()))
             })
-            .unwrap_or((false, false));
+            .unwrap_or((false, quill::state::ChatCall::None));
         let voice_ok =
             voice_ok && thread_header.is_none() && self.chat_call_button_visible(chat_id);
         let view_in_chat = thread_header.is_some_and(|(_, _, comments)| *comments);
@@ -152,7 +145,7 @@ impl QuillApp {
             })
             .child(chat_find_button(chat_search_open, cx))
             .when(voice_ok, |this| {
-                this.child(self.chat_voice_chat_button(chat_id, voice_live, cx))
+                this.child(self.chat_voice_chat_button(chat_id, call, cx))
             })
             // Telegram Desktop's third-column toggle: shows or hides the
             // chat's info panel.
