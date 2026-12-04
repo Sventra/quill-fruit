@@ -9,8 +9,7 @@
 use super::*;
 use crate::ui::chat_row::row_badges::row_badges;
 use crate::ui::chat_row::{
-    chat_row_height, draft_prefix, row_glyph, row_text_lines, selected_secondary_fg,
-    tinted_open_row_hover_fill,
+    RowInk, chat_row_height, draft_prefix, row_glyph, row_text_lines, selected_secondary_fg,
 };
 use crate::ui::chatlist_style::chat_list_preview_line_layered;
 use crate::ui::pressable::PressableDiv;
@@ -33,11 +32,27 @@ impl QuillApp {
         let badge = session.map_or(TopicBadge::None, |s| s.topic_badge(chat_id, topic));
         let has_mentions = topic.unread_mention_count > 0;
         let has_reactions = topic.unread_reaction_count > 0;
-        let muted_fg = if selected {
+        // The chat rows' colours and shape: clear rows on a glass card with
+        // a glass highlight for the open one, the list's fill otherwise.
+        let glass = self.list_row_glass(cx);
+        let rest_fill = self.list_row_fill(cx);
+        let base_muted = if selected && glass.is_none() {
             selected_secondary_fg(cx.theme().foreground)
         } else {
             cx.theme().muted_foreground
         };
+        let ink = match glass {
+            Some(_) => RowInk::on_glass(selected, rest_fill, base_muted, cx.theme()),
+            None => RowInk::of(
+                selected,
+                quill::layout_style::SelectedRow::Tint,
+                rest_fill,
+                base_muted,
+                cx.theme(),
+            ),
+        };
+        let muted_fg = ink.secondary;
+        let corners = self.list_row_corners(cx);
         let name = if topic.name.is_empty() {
             tr_with(
                 keys::Q_PEOPLE_TOPIC,
@@ -93,22 +108,22 @@ impl QuillApp {
             .flex()
             .flex_col()
             .justify_center()
-            .rounded_md()
+            .rounded(corners)
+            .when_some(glass.filter(|_| selected), |this, lens| {
+                this.backdrop_glass(Some(lens))
+            })
             .role(gpui_kit::Role::Button)
             .aria_label(label)
             .aria_selected(selected)
             .tab_index(0)
             .when(!selected, |this| this.pressable(cx.theme()))
             .test_support()
-            .when(selected, |this| {
-                this.hover(|s| s.bg(tinted_open_row_hover_fill(cx.theme())))
-                    .active(|s| s.bg(cx.theme().primary.opacity(0.4)))
+            .when_some(ink.open_hover, |this, (hover, pressed)| {
+                this.hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(pressed))
             })
-            .bg(if selected {
-                cx.theme().primary.opacity(0.25)
-            } else {
-                cx.theme().sidebar
-            })
+            .bg(ink.fill)
+            .when_some(ink.title, |this, title| this.text_color(title))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.select_topic_ui(topic_id, cx);
             }))

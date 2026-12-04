@@ -13,9 +13,11 @@ impl QuillApp {
     pub(in crate::ui) fn forum_topics_pane(
         &self,
         open: Option<ChatId>,
+        with_count: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let session = self.session();
+        let m = self.density();
         let topics: Vec<ForumTopic> = open
             .map(|id| {
                 session
@@ -30,8 +32,9 @@ impl QuillApp {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .px_3()
-            .pt_2();
+            // The chat list's insets, so the rows sit in the card as chats do.
+            .px(px(m.sidebar_inset_x))
+            .py(px(m.sidebar_inset_y));
         if topics.is_empty() {
             return pane_placeholder(
                 tr(keys::Q_PEOPLE_NO_TOPICS_YET),
@@ -40,13 +43,15 @@ impl QuillApp {
             )
             .into_any_element();
         }
-        list = list.child(
-            div()
-                .id("forum-topics-count")
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(trn(keys::Q_PEOPLE_TOPICS_COUNT, topics.len() as i64)),
-        );
+        list = list.when(with_count, |list| {
+            list.child(
+                div()
+                    .id("forum-topics-count")
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(trn(keys::Q_PEOPLE_TOPICS_COUNT, topics.len() as i64)),
+            )
+        });
         let chat_id = open.unwrap_or(ChatId(0));
         for topic in &topics {
             let selected = selected_topic == Some(topic.forum_topic_id);
@@ -220,7 +225,8 @@ impl QuillApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(self.forum_topics_pane(open, cx)),
+                    // The header above already gives the count.
+                    .child(self.forum_topics_pane(open, false, cx)),
             );
         crate::ui::chrome::frames::side_column(
             slot,

@@ -969,9 +969,7 @@ mod pin_lift;
 pub(in crate::ui) use folder_tag_context::FolderTagContext;
 mod promoted_demo;
 mod row_ink;
-pub(in crate::ui) use row_ink::{
-    BadgeInk, RowInk, open_row_hover_fill, tinted_open_row_hover_fill,
-};
+pub(in crate::ui) use row_ink::{BadgeInk, RowInk, open_row_hover_fill};
 mod selected_fg;
 pub(crate) use selected_fg::selected_secondary_fg;
 mod with_call_badge;

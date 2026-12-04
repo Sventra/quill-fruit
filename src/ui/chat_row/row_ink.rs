@@ -43,12 +43,6 @@ fn rgb_of(color: Hsla) -> u32 {
     (byte(c.r) << 16) | (byte(c.g) << 8) | byte(c.b)
 }
 
-/// The open row's hover fill on a tinted row (a forum's topic rows keep
-/// the tint in every layout).
-pub(in crate::ui) fn tinted_open_row_hover_fill(theme: &ThemeColor) -> Hsla {
-    open_row_hover_fill(SelectedRow::Tint, theme)
-}
-
 /// How a row's counters are coloured: their own colours, or inverted on a
 /// solid accent row.
 #[derive(Clone, Copy, Debug, PartialEq)]

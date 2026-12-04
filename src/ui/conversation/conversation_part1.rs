@@ -813,7 +813,7 @@ impl QuillApp {
                         cx,
                     ))
                 } else {
-                    pane(self.forum_topics_pane(open, cx).into_any_element())
+                    pane(self.forum_topics_pane(open, true, cx).into_any_element())
                 }
             } else if has_topics && open_topic.is_some() {
                 // Phase 5.1: per-topic history — same history component,
