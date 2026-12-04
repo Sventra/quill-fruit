@@ -1,9 +1,13 @@
-//! A gooey drip: a drop that swells out of one end of a round-capped
-//! capsule, held to it by a metaball neck that pinches thin and snaps,
-//! then wobbles from stretched to round as it settles beside it (the
-//! "record button out of the bar" motion). Pure geometry plus one
-//! painter, so any capsule can drip anything: put the drop and its neck
-//! under the anchor, so the drop comes out from inside it.
+//! A gooey drip: a drop pulled out of one end of a round-capped capsule
+//! (the "record button out of the bar" motion). The drop leaves full size
+//! with a waist that pinches to a thread and snaps; the drop then shrinks
+//! from a stretched oval to round, recoiling toward the capsule while the
+//! capsule's end bulges after it and springs back. Timings and sizes are
+//! measured off that reference, in units of the capsule's thickness.
+//!
+//! Pure geometry plus one painter (`silhouette`): the capsule, the waist and
+//! the drop are one shape with one fill (nonzero winding, so overlaps
+//! don't show), which any capsule can drip from any end.
 #![deny(clippy::indexing_slicing)]
 
 use gpui_kit::*;
@@ -37,40 +41,57 @@ impl Edge {
     }
 }
 
-/// One drip's shape: the anchor's round end, the drop it ends as and the
-/// space left between them.
+/// One drip: the anchor capsule's box and the end the drop leaves from.
+/// The drop's size and resting place follow from the capsule's thickness.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::ui) struct Drip {
     pub(in crate::ui) edge: Edge,
-    /// The anchor box's size; the drop leaves from the round cap at the
-    /// `edge` end, whose diameter is the box's cross size.
+    /// The anchor box's size; its end at `edge` is a round cap whose
+    /// diameter is the box's cross size.
     pub(in crate::ui) anchor: (f32, f32),
-    /// The settled drop's width and height.
-    pub(in crate::ui) drop: (f32, f32),
-    /// Between the anchor's end and the settled drop.
-    pub(in crate::ui) gap: f32,
 }
 
-/// The whole motion: out, snap and settle.
-pub(in crate::ui) const DRIP: Duration = Duration::from_millis(780);
+/// The whole motion, out to settled.
+pub(in crate::ui) const DRIP: Duration = Duration::from_millis(900);
 
-/// Where the neck snaps, as a share of the motion.
-const SNAP: f32 = 0.34;
+/// Seconds into the motion where the waist snaps.
+const SNAP: f32 = 0.23;
+
+/// The settled drop's diameter, in capsule thicknesses.
+const DROP: f32 = 0.94;
+
+/// Between the capsule's end and the settled drop, in thicknesses.
+const GAP: f32 = 0.18;
+
+/// The drop just after the snap: stretched along the pull.
+const SNAP_ALONG: f32 = 1.17;
+const SNAP_CROSS: f32 = 1.01;
+
+/// The drop's centre at the snap, from the cap's centre, in thicknesses.
+const SNAP_CENTER: f32 = 1.33;
+
+/// The capsule end's bulge after the drop, at most.
+const BULGE: f32 = 0.085;
 
 /// The drip at one moment, in the anchor box's coordinates (its top-left
 /// corner at 0, 0).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::ui) struct DripFrame {
-    /// The drop's box: left, top, width, height.
+    /// The drop's box: left, top, width, height (an ellipse in it).
     pub(in crate::ui) drop: (f32, f32, f32, f32),
-    /// The neck between the anchor's cap and the drop, while they hold.
+    /// The anchor's cap, bulged toward the drop: an ellipse's box.
+    pub(in crate::ui) cap: (f32, f32, f32, f32),
+    /// The waist between the cap and the drop, until it snaps.
     pub(in crate::ui) neck: Option<Neck>,
-    /// How far the drop's content has come in, 0 to 1.
+    /// How far the drop's content has opened, 0 (a sliver) to 1.
     pub(in crate::ui) content: f32,
+    /// The goo's opacity: 1 while it moves, fading out once settled so the
+    /// real capsule and drop underneath show.
+    pub(in crate::ui) goo: f32,
 }
 
-/// A metaball bridge: from `a1` on the anchor's cap to `b1` on the drop,
-/// across, and from `b2` back to `a2`, each side a cubic curve.
+/// A metaball waist: from `a1` on the cap to `b1` on the drop, across, and
+/// from `b2` back to `a2`, each side a cubic curve.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::ui) struct Neck {
     a1: (f32, f32),
@@ -83,10 +104,6 @@ pub(in crate::ui) struct Neck {
     a2_handle: (f32, f32),
 }
 
-fn lerp(from: f32, to: f32, t: f32) -> f32 {
-    from + (to - from) * t
-}
-
 /// `t` within `[start, end]`, as 0 to 1.
 fn span(t: f32, start: f32, end: f32) -> f32 {
     ((t - start) / (end - start)).clamp(0.0, 1.0)
@@ -94,14 +111,14 @@ fn span(t: f32, start: f32, end: f32) -> f32 {
 
 fn ease_in_out(t: f32) -> f32 {
     if t < 0.5 {
-        4.0 * t * t * t
+        2.0 * t * t
     } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+        1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
     }
 }
 
 fn ease_out(t: f32) -> f32 {
-    1.0 - (1.0 - t).powi(3)
+    1.0 - (1.0 - t).powi(2)
 }
 
 fn at(center: (f32, f32), radius: f32, angle: f32) -> (f32, f32) {
@@ -115,15 +132,13 @@ fn distance(a: (f32, f32), b: (f32, f32)) -> f32 {
     ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt()
 }
 
-/// The metaball bridge between two circles, or `None` once they are
-/// further apart than `reach` or one sits inside the other.
-fn metaball(c1: (f32, f32), r1: f32, c2: (f32, f32), r2: f32, reach: f32) -> Option<Neck> {
-    const SPREAD: f32 = 0.5;
+/// The metaball waist between two circles. `spread` (0 to 1) is how much
+/// of each circle it holds: 0 pinches it to a thread. `None` when one
+/// circle is inside the other.
+fn metaball(c1: (f32, f32), r1: f32, c2: (f32, f32), r2: f32, spread: f32) -> Option<Neck> {
     const HANDLE: f32 = 2.4;
     let d = distance(c1, c2);
-    // Close in, the bridge would cover the anchor's middle: the drop is
-    // still inside it there.
-    if d > reach || d <= (r1 - r2).abs() || d < (r1 + r2) * 0.45 {
+    if d <= (r1 - r2).abs() || d <= f32::EPSILON {
         return None;
     }
     let (u1, u2) = if d < r1 + r2 {
@@ -140,16 +155,16 @@ fn metaball(c1: (f32, f32), r1: f32, c2: (f32, f32), r2: f32, reach: f32) -> Opt
     };
     let between = (c2.1 - c1.1).atan2(c2.0 - c1.0);
     let max_spread = ((r1 - r2) / d).clamp(-1.0, 1.0).acos();
-    let angle1 = between + u1 + (max_spread - u1) * SPREAD;
-    let angle2 = between - u1 - (max_spread - u1) * SPREAD;
-    let angle3 = between + PI - u2 - (PI - u2 - max_spread) * SPREAD;
-    let angle4 = between - PI + u2 + (PI - u2 - max_spread) * SPREAD;
+    let angle1 = between + u1 + (max_spread - u1) * spread;
+    let angle2 = between - u1 - (max_spread - u1) * spread;
+    let angle3 = between + PI - u2 - (PI - u2 - max_spread) * spread;
+    let angle4 = between - PI + u2 + (PI - u2 - max_spread) * spread;
     let p1 = at(c1, r1, angle1);
     let p2 = at(c1, r1, angle2);
     let p3 = at(c2, r2, angle3);
     let p4 = at(c2, r2, angle4);
     let handle =
-        (SPREAD * HANDLE).min(distance(p1, p3) / (r1 + r2)) * (d * 2.0 / (r1 + r2)).min(1.0);
+        (spread * HANDLE).min(distance(p1, p3) / (r1 + r2)) * (d * 2.0 / (r1 + r2)).min(1.0);
     Some(Neck {
         a1: p1,
         a1_handle: at(p1, r1 * handle, angle1 - PI / 2.0),
@@ -162,89 +177,145 @@ fn metaball(c1: (f32, f32), r1: f32, c2: (f32, f32), r2: f32, reach: f32) -> Opt
     })
 }
 
+/// A damped spring from `from` to `to`, `t` seconds after release.
+fn spring(from: f32, to: f32, t: f32) -> f32 {
+    to + (from - to) * (-3.4 * t).exp() * (7.9 * t).cos()
+}
+
 impl Drip {
-    /// Size along the drip's axis and across it.
-    fn axial(&self, size: (f32, f32)) -> (f32, f32) {
-        if self.edge.vertical() {
-            (size.1, size.0)
+    /// The cap's centre and the anchor's thickness.
+    fn cap_center(&self) -> ((f32, f32), f32) {
+        let (dx, dy) = self.edge.direction();
+        let (along, cross) = if self.edge.vertical() {
+            (self.anchor.1, self.anchor.0)
         } else {
-            size
-        }
+            self.anchor
+        };
+        let middle = (self.anchor.0 / 2.0, self.anchor.1 / 2.0);
+        let inset = along / 2.0 - cross / 2.0;
+        ((middle.0 + dx * inset, middle.1 + dy * inset), cross)
     }
 
-    /// The drip at `progress`, 0 (inside the anchor) to 1 (settled).
-    pub(in crate::ui) fn frame(&self, progress: f32) -> DripFrame {
-        let p = progress.clamp(0.0, 1.0);
-        let (dx, dy) = self.edge.direction();
-        let (anchor_along, cap) = self.axial(self.anchor);
-        let (drop_along, drop_cross) = self.axial(self.drop);
-        let r1 = cap / 2.0;
-        // The cap's centre: the anchor's end, less its radius.
-        let middle = (self.anchor.0 / 2.0, self.anchor.1 / 2.0);
-        let inset = anchor_along / 2.0 - r1;
-        let c1 = (middle.0 + dx * inset, middle.1 + dy * inset);
-        // Size: the cap's own round first, the settled drop's later.
-        let grow = ease_out(span(p, 0.25, 0.8));
-        let base_along = lerp(cap, drop_along, grow);
-        let base_cross = lerp(cap, drop_cross, grow);
-        // Stretch along the axis: pulled long until the neck snaps, then
-        // a damped wobble back to round.
-        let stretch = if p < SNAP {
-            1.0 + 0.16 * ease_out(span(p, 0.1, SNAP))
-        } else {
-            let t = (p - SNAP) * DRIP.as_secs_f32();
-            1.0 + 0.16 * (-7.0 * t).exp() * (16.0 * t).cos()
-        };
-        let along = base_along * stretch;
-        let cross = base_cross / stretch.sqrt();
-        // Travel: out from the cap's centre to the settled place.
-        let settled = r1 + self.gap + drop_along / 2.0;
-        let travel = settled * ease_in_out(span(p, 0.0, 0.42));
-        let c2 = (c1.0 + dx * travel, c1.1 + dy * travel);
-        let (width, height) = if self.edge.vertical() {
+    /// An ellipse's box around `center`, `along` the drip's axis and
+    /// `cross` it.
+    fn ellipse_box(&self, center: (f32, f32), along: f32, cross: f32) -> (f32, f32, f32, f32) {
+        let (w, h) = if self.edge.vertical() {
             (cross, along)
         } else {
             (along, cross)
         };
-        // The neck holds until just short of the settled place.
-        let r2 = cross.min(along) / 2.0;
-        let reach = r1 + r2 + self.gap * 0.6;
-        let neck = (p < SNAP + 0.04)
-            .then(|| metaball(c1, r1, c2, r2, reach))
+        (center.0 - w / 2.0, center.1 - h / 2.0, w, h)
+    }
+
+    /// The drip at `progress`, 0 (inside the anchor) to 1 (settled).
+    pub(in crate::ui) fn frame(&self, progress: f32) -> DripFrame {
+        let s = progress.clamp(0.0, 1.0) * DRIP.as_secs_f32();
+        let (dir_x, dir_y) = self.edge.direction();
+        let (c1, thick) = self.cap_center();
+        let r1 = thick / 2.0;
+        let rest_center = 0.5 + GAP + DROP / 2.0;
+        // Centre (from the cap's centre), size along and across, the
+        // cap's bulge, all in thicknesses.
+        let (center, along, cross, bulge) = if s < SNAP {
+            let u = s / SNAP;
+            (
+                0.3 + (SNAP_CENTER - 0.3) * ease_out(u),
+                1.0 + (SNAP_ALONG - 1.0) * u,
+                1.0 + (SNAP_CROSS - 1.0) * u,
+                0.0,
+            )
+        } else {
+            let t = s - SNAP;
+            let settle = 1.0 - ease_in_out(span(t, 0.0, 0.45));
+            (
+                spring(SNAP_CENTER, rest_center, t),
+                DROP + (SNAP_ALONG - DROP) * settle,
+                DROP + (SNAP_CROSS - DROP) * settle,
+                BULGE * (PI * span(t, 0.0, 0.6)).sin(),
+            )
+        };
+        let c2 = (c1.0 + dir_x * center * thick, c1.1 + dir_y * center * thick);
+        let neck = (s < SNAP)
+            .then(|| {
+                // The waist holds the drop wide, then pinches to a thread.
+                let spread = 0.55 * (1.0 - (s / SNAP).powi(2));
+                metaball(c1, r1, c2, thick * cross.min(along) / 2.0, spread)
+            })
             .flatten();
+        let cap_center = (
+            c1.0 + dir_x * bulge * thick / 2.0,
+            c1.1 + dir_y * bulge * thick / 2.0,
+        );
         DripFrame {
-            drop: (c2.0 - width / 2.0, c2.1 - height / 2.0, width, height),
+            drop: self.ellipse_box(c2, along * thick, cross * thick),
+            cap: self.ellipse_box(cap_center, (1.0 + bulge) * thick, thick),
             neck,
-            content: span(p, 0.5, 0.88),
+            content: ease_out(span(s, 0.27, 0.62)),
+            goo: 1.0 - span(s, 0.72, 0.9),
         }
     }
 }
 
-/// The neck, painted with `color` over the anchor box it is measured in:
-/// lay it as an absolute, full-size child of that box, after the anchor,
-/// so it covers both rims where they meet and the two read as one shape.
-pub(in crate::ui) fn neck(neck: Neck, color: Hsla) -> impl IntoElement {
+fn shoelace(points: &[(f32, f32)]) -> f32 {
+    points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+        .sum()
+}
+
+/// The whole goo (the anchor box, its bulged cap, the waist and the drop)
+/// as one shape in `color`, painted over the anchor box it is measured in:
+/// lay it as an absolute, full-size child of that box. Every piece winds
+/// the same way and the fill is nonzero, so overlaps merge into one.
+pub(in crate::ui) fn silhouette(drip: Drip, frame: DripFrame, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             let origin = bounds.origin;
             let point_at = |(x, y): (f32, f32)| point(origin.x + px(x), origin.y + px(y));
-            let mut path = PathBuilder::fill();
-            path.move_to(point_at(neck.a1));
-            path.cubic_bezier_to(
-                point_at(neck.b1),
-                point_at(neck.a1_handle),
-                point_at(neck.b1_handle),
-            );
-            path.line_to(point_at(neck.b2));
-            path.cubic_bezier_to(
-                point_at(neck.a2),
-                point_at(neck.b2_handle),
-                point_at(neck.a2_handle),
-            );
-            path.close();
+            let mut path = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+                fill_rule: FillRule::NonZero,
+            }));
+            // The anchor box itself, as a capsule: its cross size rounds it.
+            let (w, h) = drip.anchor;
+            let radius = w.min(h) / 2.0;
+            if (w - h).abs() < 0.5 {
+                path_ellipse(&mut path, &point_at, (0.0, 0.0, w, h));
+            } else if w > h {
+                path_ellipse(&mut path, &point_at, (0.0, 0.0, h, h));
+                path_ellipse(&mut path, &point_at, (w - h, 0.0, h, h));
+                path_rect(&mut path, &point_at, (radius, 0.0, w - h, h));
+            } else {
+                path_ellipse(&mut path, &point_at, (0.0, 0.0, w, w));
+                path_ellipse(&mut path, &point_at, (0.0, h - w, w, w));
+                path_rect(&mut path, &point_at, (0.0, radius, w, h - w));
+            }
+            path_ellipse(&mut path, &point_at, frame.cap);
+            path_ellipse(&mut path, &point_at, frame.drop);
+            if let Some(neck) = frame.neck {
+                let forward = shoelace(&[neck.a1, neck.b1, neck.b2, neck.a2]) >= 0.0;
+                let (from, to) = if forward {
+                    (
+                        [neck.a1, neck.a1_handle, neck.b1_handle, neck.b1],
+                        [neck.b2, neck.b2_handle, neck.a2_handle, neck.a2],
+                    )
+                } else {
+                    (
+                        [neck.a2, neck.a2_handle, neck.b2_handle, neck.b2],
+                        [neck.b1, neck.b1_handle, neck.a1_handle, neck.a1],
+                    )
+                };
+                let [p0, h0, h1, p1] = from;
+                let [q0, k0, k1, q1] = to;
+                path.move_to(point_at(p0));
+                path.cubic_bezier_to(point_at(p1), point_at(h0), point_at(h1));
+                path.line_to(point_at(q0));
+                path.cubic_bezier_to(point_at(q1), point_at(k0), point_at(k1));
+                path.close();
+            }
             if let Ok(path) = path.build() {
-                window.paint_path(path, color);
+                window.paint_path(path, color.opacity(frame.goo));
             }
         },
     )
@@ -254,35 +325,87 @@ pub(in crate::ui) fn neck(neck: Neck, color: Hsla) -> impl IntoElement {
     .size_full()
 }
 
+/// An ellipse in its box, clockwise on screen.
+fn path_ellipse(
+    path: &mut PathBuilder,
+    point_at: &impl Fn((f32, f32)) -> Point<Pixels>,
+    (left, top, w, h): (f32, f32, f32, f32),
+) {
+    let (rx, ry) = (w / 2.0, h / 2.0);
+    let (cx, cy) = (left + rx, top + ry);
+    let radii = point(px(rx), px(ry));
+    path.move_to(point_at((cx + rx, cy)));
+    path.arc_to(radii, px(0.), false, true, point_at((cx - rx, cy)));
+    path.arc_to(radii, px(0.), false, true, point_at((cx + rx, cy)));
+    path.close();
+}
+
+/// A rectangle, wound like the ellipses (clockwise on screen).
+fn path_rect(
+    path: &mut PathBuilder,
+    point_at: &impl Fn((f32, f32)) -> Point<Pixels>,
+    (left, top, w, h): (f32, f32, f32, f32),
+) {
+    path.move_to(point_at((left, top)));
+    path.line_to(point_at((left + w, top)));
+    path.line_to(point_at((left + w, top + h)));
+    path.line_to(point_at((left, top + h)));
+    path.close();
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{DRIP, DROP, Drip, Edge, GAP, SNAP};
 
     fn up() -> Drip {
         Drip {
             edge: Edge::Top,
             anchor: (44.0, 44.0),
-            drop: (44.0, 34.0),
-            gap: 10.0,
         }
     }
 
-    #[test]
-    fn the_drop_starts_inside_the_anchor_and_settles_above_it() {
-        let (left, top, w, h) = up().frame(0.0).drop;
-        assert!((left + w / 2.0 - 22.0).abs() < 0.01 && (top + h / 2.0 - 22.0).abs() < 0.01);
-        let (left, top, w, h) = up().frame(1.0).drop;
-        assert!((w - 44.0).abs() < 0.5 && (h - 34.0).abs() < 0.5, "{w}x{h}");
-        assert!((left - 0.0).abs() < 0.5, "{left}");
-        assert!((top + h - (-10.0)).abs() < 0.5, "bottom {}", top + h);
+    fn center(b: (f32, f32, f32, f32)) -> (f32, f32) {
+        (b.0 + b.2 / 2.0, b.1 + b.3 / 2.0)
     }
 
     #[test]
-    fn the_neck_holds_while_pulling_out_then_snaps() {
-        assert!(up().frame(0.22).neck.is_some());
-        assert!(up().frame(0.6).neck.is_none());
-        assert!(up().frame(1.0).neck.is_none());
+    fn the_drop_leaves_full_size_and_settles_round_above_the_anchor() {
+        let (_, _, w, h) = up().frame(0.0).drop;
+        assert!((w - 44.0).abs() < 0.5 && (h - 44.0).abs() < 0.5, "{w}x{h}");
+        let (left, top, w, h) = up().frame(1.0).drop;
+        assert!(
+            (w - 44.0 * DROP).abs() < 0.5 && (h - 44.0 * DROP).abs() < 0.5,
+            "{w}x{h}"
+        );
+        assert!((left + w / 2.0 - 22.0).abs() < 0.01);
+        let gap = 0.0 - (top + h);
+        assert!((gap - 44.0 * GAP).abs() < 0.8, "gap {gap}");
+    }
+
+    #[test]
+    fn the_waist_holds_until_the_snap_then_the_drop_is_an_oval() {
+        let snap = SNAP / DRIP.as_secs_f32();
+        assert!(up().frame(snap * 0.5).neck.is_some());
+        assert!(up().frame(snap + 0.01).neck.is_none());
+        let (_, _, w, h) = up().frame(snap + 0.01).drop;
+        assert!(h > w * 1.1, "stretched along the pull: {w}x{h}");
+    }
+
+    #[test]
+    fn the_cap_bulges_after_the_drop_and_springs_back() {
+        let snap = SNAP / DRIP.as_secs_f32();
+        let (_, _, _, h) = up().frame(snap + 0.3 / DRIP.as_secs_f32()).cap;
+        assert!(h > 44.0 + 2.0, "bulged: {h}");
+        let (_, _, _, h) = up().frame(1.0).cap;
+        assert!((h - 44.0).abs() < 0.5, "back: {h}");
+    }
+
+    #[test]
+    fn the_content_opens_after_the_snap_and_the_goo_fades_at_the_end() {
+        assert_eq!(up().frame(0.2).content, 0.0);
         assert_eq!(up().frame(1.0).content, 1.0);
+        assert_eq!(up().frame(0.5).goo, 1.0);
+        assert_eq!(up().frame(1.0).goo, 0.0);
     }
 
     #[test]
@@ -290,11 +413,12 @@ mod tests {
         let drip = Drip {
             edge: Edge::Right,
             anchor: (120.0, 40.0),
-            drop: (40.0, 40.0),
-            gap: 10.0,
         };
-        let (left, top, _, h) = drip.frame(1.0).drop;
-        assert!((left - 130.0).abs() < 0.5, "{left}");
-        assert!((top + h / 2.0 - 20.0).abs() < 0.5);
+        let (x, y) = center(drip.frame(1.0).drop);
+        assert!(
+            (x - (120.0 + 40.0 * GAP + 40.0 * DROP / 2.0)).abs() < 0.8,
+            "{x}"
+        );
+        assert!((y - 20.0).abs() < 0.01);
     }
 }

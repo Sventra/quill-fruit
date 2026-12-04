@@ -312,6 +312,8 @@ pub(crate) struct ComposerUi {
     /// there); `None` while it is not drawn. Set and cleared as the button
     /// draws, so each window follows its own composer.
     pub(super) ai_button_since: std::cell::Cell<Option<std::time::Instant>>,
+    /// Fruit design: where the AI drop's goo motion stands (out, back in).
+    pub(super) ai_drip: std::cell::Cell<super::fruit::ai_drop::DripStage>,
     /// Composer `#hashtag` / `:emoji` autocomplete popup.
     pub(super) suggest: super::composer_suggest::SuggestUi,
     pub(super) emoji_words: super::emoji_words_ui::EmojiWordsUi,
@@ -362,6 +364,7 @@ impl ComposerUi {
         Self {
             mention_selected: 0,
             ai_button_since: std::cell::Cell::new(None),
+            ai_drip: std::cell::Cell::new(super::fruit::ai_drop::DripStage::Gone),
             suggest: super::composer_suggest::SuggestUi::default(),
             emoji_words: Default::default(),
             inline_scroll: gpui_kit::ScrollHandle::new(),
