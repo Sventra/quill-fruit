@@ -621,6 +621,10 @@ impl Tray {
         let builder = tray_icon::TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("Quill");
+        // Windows, as in Telegram Desktop: a left click (or a double click)
+        // brings Quill up and a right click opens the menu.
+        #[cfg(windows)]
+        let builder = builder.with_menu_on_left_click(false);
         // Templated icons exist on macOS only.
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(icon);
@@ -634,6 +638,13 @@ impl Tray {
                 crate::wake::CHROME.poke();
             },
         )));
+        #[cfg(windows)]
+        tray_icon::TrayIconEvent::set_event_handler(Some(|event: tray_icon::TrayIconEvent| {
+            if icon_click_opens(&event) {
+                crate::locks::lock_or_recover(&MENU_CLICKS).push("quill-tray-open".to_owned());
+                crate::wake::CHROME.poke();
+            }
+        }));
         Some(Self {
             icon: tray,
             notifications_item,
@@ -748,6 +759,21 @@ thread_local! {
     /// UI-thread StatusNotifierItem lifecycle (registration runs on a worker).
     static TRAY: std::cell::RefCell<crate::tray_sni::TrayState> =
         std::cell::RefCell::new(crate::tray_sni::TrayState::new());
+}
+
+/// Whether a click on the tray icon brings Quill up (Windows): a left
+/// button-up, as in Telegram Desktop. A double click raises it twice,
+/// which is harmless: `TrayAction::Open` only raises, never toggles.
+#[cfg(all(feature = "ui", not(target_os = "linux"), any(windows, test)))]
+fn icon_click_opens(event: &tray_icon::TrayIconEvent) -> bool {
+    matches!(
+        event,
+        tray_icon::TrayIconEvent::Click {
+            button: tray_icon::MouseButton::Left,
+            button_state: tray_icon::MouseButtonState::Up,
+            ..
+        }
+    )
 }
 
 /// Sync the system tray icon with the unread count of every account (the
