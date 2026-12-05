@@ -101,6 +101,25 @@
     }
   }
 
+  function focusActiveOverlay() {
+    if (!isOverlay) {
+      return;
+    }
+    if (state.popup) {
+      const first = popupButtons.querySelector('.popup-button:last-child');
+      if (first) {
+        first.focus();
+      }
+      return;
+    }
+    if (!menu.hidden) {
+      const first = menu.querySelector('.menu-item');
+      if (first) {
+        first.focus();
+      }
+    }
+  }
+
   // Theme -------------------------------------------------------------------
 
   function isHex(color) {
@@ -211,6 +230,8 @@
     menu.hidden = true;
     syncOverlay();
   }
+
+  menuButton.setAttribute('aria-expanded', 'false');
 
   menuButton.addEventListener('click', function () {
     if (!isOverlay) {
@@ -400,6 +421,13 @@
         if (isOverlay) {
           closeOverlays();
         } else {
+          state.main = null;
+          state.secondary = null;
+          renderButtons();
+          backButton.hidden = true;
+          clearTimeout(state.toastTimer);
+          toastEl.hidden = true;
+          menuButton.setAttribute('aria-expanded', 'false');
           setTitle(cmd.title);
           showLoadingState();
           reportLayout();
@@ -460,7 +488,7 @@
         break;
       case 'reload':
         if (isOverlay) {
-          closeMenu();
+          closeOverlays();
         } else {
           showLoadingState();
         }
@@ -480,8 +508,10 @@
       case 'open_menu':
         openMenu();
         break;
-      case 'close_overlays':
-        closeOverlays();
+      case 'menu_expanded':
+        if (!isOverlay) {
+          menuButton.setAttribute('aria-expanded', cmd.open ? 'true' : 'false');
+        }
         break;
       default:
         break;
@@ -505,6 +535,12 @@
   window.addEventListener('load', function () {
     reportLayout(true);
   });
+
+  document.addEventListener('contextmenu', function (event) {
+    event.preventDefault();
+  });
+
+  window.addEventListener('focus', focusActiveOverlay);
 
   window.__quillShell = { command: command };
   if (!isOverlay) {

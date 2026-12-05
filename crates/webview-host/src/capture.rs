@@ -55,6 +55,15 @@ pub fn capture(layers: &[&wry::WebView], path: std::path::PathBuf, done: impl Fn
         scale: f64,
         path: &Path,
     ) -> Option<()> {
+        if !canvas_size.width.is_finite()
+            || !canvas_size.height.is_finite()
+            || canvas_size.width <= 0.0
+            || canvas_size.height <= 0.0
+            || !scale.is_finite()
+            || scale < 1.0
+        {
+            return None;
+        }
         if let [(frame, image)] = collected
             && frame.origin.x == 0.0
             && frame.origin.y == 0.0
@@ -114,19 +123,25 @@ pub fn capture(layers: &[&wry::WebView], path: std::path::PathBuf, done: impl Fn
         };
         let frame = target.frame;
         let wk = target.wk;
+        let done_on_panic = state.done.clone();
         let cell = Rc::new(Cell::new(Some(state)));
         let block = RcBlock::new(move |image: *mut NSImage, _error: *mut NSError| {
             let Some(mut state) = cell.take() else {
                 return;
             };
-            // SAFETY: WebKit passes a valid `NSImage` or null for the duration of
-            // the completion handler.
-            let Some(image) = (unsafe { image.as_ref() }) else {
-                (state.done)(false);
-                return;
-            };
-            state.collected.push((frame, image.retain()));
-            snapshot_next(state);
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // SAFETY: WebKit passes a valid `NSImage` or null for the duration of
+                // the completion handler.
+                let Some(image) = (unsafe { image.as_ref() }) else {
+                    (state.done)(false);
+                    return;
+                };
+                state.collected.push((frame, image.retain()));
+                snapshot_next(state);
+            }));
+            if res.is_err() {
+                done_on_panic(false);
+            }
         });
         // SAFETY: a nil configuration snapshots the visible bounds; WebKit copies
         // the block and calls it once on the main thread.
@@ -155,6 +170,13 @@ pub fn capture(layers: &[&wry::WebView], path: std::path::PathBuf, done: impl Fn
             continue;
         }
         let mut frame = wk.frame();
+        if !frame.size.width.is_finite()
+            || !frame.size.height.is_finite()
+            || frame.size.width <= 0.0
+            || frame.size.height <= 0.0
+        {
+            continue;
+        }
         // SAFETY: `superview()` returns the owning parent NSView on the main thread.
         if let Some(superview) = unsafe { wk.superview() }
             && superview.isFlipped()

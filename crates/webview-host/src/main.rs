@@ -11,21 +11,10 @@
 //! - `bot` (middle, inset between header and footer): loads the bot's URL as
 //!   its own top-level document so `CSP: frame-ancestors` and
 //!   `X-Frame-Options` never block rendering, with [`bot_bridge`] relaying
-//!   only untrusted `TelegramWebviewProxy` events;
+//!   only authenticated top-level `TelegramWebviewProxy` events;
 //! - `overlay` (top, full window, transparent): trusted shell overlay
 //!   ([`shell::OVERLAY_URL`]) drawing menus and popups, hidden except while
 //!   one is open.
-//!
-//! What this process refuses on its own:
-//! - navigations in `bot` to anything outside `http(s)`, `about:blank`,
-//!   `about:srcdoc`, `blob:http`, and `data:` (never `file:`, never the shell
-//!   origin); refused URLs go to Quill as `open_external`;
-//! - `window.open` (reported as `open_external`, never opened here);
-//! - downloads (reported, never saved);
-//! - every permission request (camera, microphone, location, ...).
-//!
-//! With `--carrier` the same binary hosts a web proxy's relay page in a
-//! hidden window instead (`carrier` module).
 //!
 //! Exit: when Quill closes its end of the pipe, when Quill sends `close`,
 //! or when a web view cannot be created (an `error` event explains).
@@ -36,33 +25,34 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use bot_bridge::{
-    BotBridgeMessage, init_script, parse_bot_ipc, receive_event_script, safe_area_json,
-    theme_params_json, viewport_json,
+    BotBridgeMessage, receive_event_script, safe_area_json, theme_params_json, viewport_json,
 };
-use layout::{LoadHookGuard, PlatformContainers, WindowLayout, install_bot_load_error_hook};
-use quill_webview_protocol::{HelperEvent, HostCommand, ShellEvent, ThemeColors, decode, encode};
+use builders::{
+    Message, Options, Output, build_bot_webview, build_chrome_webview, build_overlay_webview,
+    debug, parse_args, parse_hex_rgba, read_commands,
+};
+use layout::{
+    BotLoadCallbacks, LoadHookGuard, PlatformContainers, WindowLayout, install_bot_load_error_hook,
+};
+use quill_webview_protocol::{
+    BottomButton, HelperEvent, HostCommand, MenuItem, ShellEvent, ThemeColors,
+};
 use stage::{
     BotStage, CAPTURE_ERROR_DELAY, CAPTURE_FINISHED_DELAY, CAPTURE_READY_DELAY, CaptureStage,
-    ChromeInternalKind, ChromeIpc, OverlayInternalKind, OverlayIpc, OverlayStage, ReloadTarget,
-    ShellQueue, bot_navigation_allowed, chrome_navigation_allowed, overlay_navigation_allowed,
-    parse_chrome_ipc, parse_overlay_ipc, shell_command_script, shell_load_error_script,
-    shell_loading_script, shell_open_menu_script,
+    ChromeInternalKind, OverlayStage, ShellQueue, bot_navigation_allowed, is_safe_load_url,
+    shell_command_script, shell_load_error_script, shell_loading_script,
+    shell_menu_expanded_script, shell_open_menu_script, strip_url_fragment,
 };
-use std::io::{BufRead, Write};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
+use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
 use tao::window::{Window, WindowBuilder};
-use wry::http::header::CONTENT_TYPE;
-use wry::http::{Request, Response, StatusCode};
-use wry::{
-    NewWindowResponse, PageLoadEvent, PermissionResponse, WebContext, WebView, WebViewBuilder,
-};
+use wry::{WebContext, WebView};
 
 mod bot_bridge;
+mod builders;
 mod capture;
 mod carrier;
 mod layout;
@@ -76,359 +66,84 @@ const WINDOW_HEIGHT: f64 = 694.0 + 56.0;
 const MIN_WIDTH: f64 = 320.0;
 const MIN_HEIGHT: f64 = 420.0;
 
-/// Command-line options. All optional; Quill passes them.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Options {
-    /// Where the bot web view keeps cookies and storage for this bot.
-    data_dir: Option<PathBuf>,
-    /// Initial window title.
-    title: String,
-    /// Write a PNG of the window once the page has loaded (macOS; demos).
-    capture: Option<PathBuf>,
-    /// 32 hex characters naming the WebKit data store (macOS, where a
-    /// directory cannot be given); storage stays per bot and account.
-    data_id: Option<[u8; 16]>,
-}
-
-/// 32 hex characters as 16 bytes.
-fn parse_data_id(text: &str) -> Option<[u8; 16]> {
-    if text.len() != 32 || !text.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let mut id = [0u8; 16];
-    for (i, byte) in id.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(text.get(i * 2..i * 2 + 2)?, 16).ok()?;
-    }
-    Some(id)
-}
-
-fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Options {
-    let mut options = Options {
-        title: "Mini App".to_string(),
-        ..Options::default()
-    };
-    let mut args = args.into_iter();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--data-dir" => options.data_dir = args.next().map(PathBuf::from),
-            "--capture" => options.capture = args.next().map(PathBuf::from),
-            "--data-id" => options.data_id = args.next().as_deref().and_then(parse_data_id),
-            "--title" => {
-                if let Some(title) = args.next() {
-                    options.title = title;
-                }
-            }
-            _ => {}
-        }
-    }
-    options
-}
-
-/// `QUILL_WEBVIEW_DEBUG=1` prints what the web view does to stderr.
-fn debug(message: impl FnOnce() -> String) {
-    if std::env::var_os("QUILL_WEBVIEW_DEBUG").is_some() {
-        eprintln!("quill-webview: {}", message());
-    }
-}
-
-/// Stdout, shared by the event loop and the web view callbacks.
-#[derive(Clone)]
-struct Output(Arc<Mutex<std::io::Stdout>>);
-
-impl Output {
-    fn new() -> Self {
-        Self(Arc::new(Mutex::new(std::io::stdout())))
-    }
-
-    fn send(&self, event: HelperEvent) {
-        if let Ok(mut out) = self.0.lock() {
-            let _ = out.write_all(encode(&event).as_bytes());
-            let _ = out.flush();
-        }
-    }
-}
-
-/// What wakes the event loop.
-#[derive(Debug)]
-enum Message {
-    Command(Box<HostCommand>),
-    ChromeReady,
-    ChromeNavigated,
-    ChromeLayout { top: i32, bottom: i32 },
-    ChromeInternal(ChromeInternalKind),
-    OverlayReady,
-    OverlayNavigated,
-    OverlayVisibility(bool),
-    BridgeEvent(String),
-    BotBridge(BotBridgeMessage),
-    BotLoadStarted(String),
-    BotLoadFinished,
-    BotLoadFailed(String),
-}
-
-fn serve_shell(request: Request<Vec<u8>>) -> Response<std::borrow::Cow<'static, [u8]>> {
-    let path = request.uri().path().trim_start_matches('/');
-    debug(|| format!("serve {}", request.uri()));
-    match shell::asset(path) {
-        Some((mime, body)) => Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, mime)
-            .header("Cache-Control", "no-store")
-            .body(std::borrow::Cow::Borrowed(body.as_bytes()))
-            .unwrap_or_else(|_| Response::new(std::borrow::Cow::Borrowed(&[]))),
-        None => Response::builder()
-            .status(StatusCode::NOT_FOUND)
-            .body(std::borrow::Cow::Borrowed(&b""[..]))
-            .unwrap_or_else(|_| Response::new(std::borrow::Cow::Borrowed(&[]))),
-    }
-}
-
-/// Read commands from stdin until it closes, then ask the loop to exit.
-fn read_commands(proxy: EventLoopProxy<Message>) {
-    let stdin = std::io::stdin();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        if let Ok(command) = decode::<HostCommand>(&line)
-            && proxy
-                .send_event(Message::Command(Box::new(command)))
-                .is_err()
-        {
-            return;
-        }
-    }
-    let _ = proxy.send_event(Message::Command(Box::new(HostCommand::Close)));
-}
-
 fn send_to_shell(view: &WebView, queue: &mut ShellQueue, script: String) {
     if let Some(script) = queue.push_or_run(script) {
         let _ = view.evaluate_script(&script);
     }
 }
 
-fn shell_base_builder<'a>(
-    layout: &WindowLayout,
-    url: &str,
-    transparent: bool,
-    visible: bool,
-    #[cfg(windows)] chrome_context: &'a mut WebContext,
-) -> WebViewBuilder<'a> {
-    #[cfg(windows)]
-    let builder = WebViewBuilder::new_with_web_context(chrome_context);
-    #[cfg(not(windows))]
-    let builder = WebViewBuilder::new();
-    let builder = builder
-        .with_incognito(true)
-        .with_transparent(transparent)
-        .with_visible(visible)
-        .with_bounds(layout.full_rect())
-        .with_custom_protocol(shell::SCHEME.to_string(), |_, request| serve_shell(request))
-        .with_url(url)
-        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_download_started_handler(|_, _| false)
-        .with_permission_handler(|_| PermissionResponse::Deny)
-        .with_devtools(false)
-        .with_hotkeys_zoom(false)
-        .with_back_forward_navigation_gestures(false)
-        .with_general_autofill_enabled(false);
-    #[cfg(target_os = "windows")]
-    let builder = {
-        use wry::WebViewBuilderExtWindows;
-        builder.with_https_scheme(true)
-    };
-    builder
+/// Cached shell presentation so an unexpected `chrome` or `overlay` reload
+/// does not wipe the active title, theme, menu, or bottom buttons.
+#[derive(Default)]
+struct ShellCache {
+    title: String,
+    theme: Option<ThemeColors>,
+    menu: Vec<MenuItem>,
+    main_button: Option<BottomButton>,
+    secondary_button: Option<BottomButton>,
+    back_visible: Option<bool>,
+    header_color: Option<String>,
+    background_color: Option<String>,
+    bottom_bar_color: Option<String>,
 }
 
-fn build_chrome_webview(
-    window: &Window,
-    containers: &PlatformContainers,
-    layout: &WindowLayout,
-    proxy: EventLoopProxy<Message>,
-    out: Output,
-    #[cfg(windows)] chrome_context: &mut WebContext,
-) -> wry::Result<WebView> {
-    let ipc_proxy = proxy.clone();
-    let ipc_out = out;
-    let nav_proxy = proxy;
-    let builder = shell_base_builder(
-        layout,
-        shell::INDEX_URL,
-        false,
-        true,
-        #[cfg(windows)]
-        chrome_context,
-    )
-    .with_ipc_handler(move |request| {
-        debug(|| format!("chrome ipc {}", request.body()));
-        let Some(msg) = parse_chrome_ipc(request.body()) else {
-            return;
-        };
-        match msg {
-            ChromeIpc::ShellReady => {
-                let _ = ipc_proxy.send_event(Message::ChromeReady);
-            }
-            ChromeIpc::Layout { top, bottom } => {
-                let _ = ipc_proxy.send_event(Message::ChromeLayout { top, bottom });
-            }
-            ChromeIpc::ShellInternal { kind } => {
-                let _ = ipc_proxy.send_event(Message::ChromeInternal(kind));
-            }
-            ChromeIpc::BridgeEvent { event } => {
-                let _ = ipc_proxy.send_event(Message::BridgeEvent(event));
-            }
-            ChromeIpc::Shell { event } => {
-                ipc_out.send(HelperEvent::Shell { event });
-            }
+impl ShellCache {
+    fn replay_chrome_scripts(&self) -> Vec<String> {
+        let mut scripts = Vec::new();
+        if !self.title.is_empty() {
+            scripts.push(shell_command_script(&HostCommand::SetTitle {
+                title: self.title.clone(),
+            }));
         }
-    })
-    .with_navigation_handler(move |url| {
-        let allowed = chrome_navigation_allowed(&url);
-        if allowed {
-            let _ = nav_proxy.send_event(Message::ChromeNavigated);
+        if let Some(theme) = &self.theme {
+            scripts.push(shell_command_script(&HostCommand::SetTheme {
+                theme: theme.clone(),
+            }));
         }
-        allowed
-    });
-    containers.build_chrome(window, builder)
-}
+        if let Some(color) = &self.header_color {
+            scripts.push(shell_command_script(&HostCommand::HeaderColor {
+                color: color.clone(),
+            }));
+        }
+        if let Some(color) = &self.background_color {
+            scripts.push(shell_command_script(&HostCommand::BackgroundColor {
+                color: color.clone(),
+            }));
+        }
+        if let Some(color) = &self.bottom_bar_color {
+            scripts.push(shell_command_script(&HostCommand::BottomBarColor {
+                color: color.clone(),
+            }));
+        }
+        if let Some(button) = &self.main_button {
+            scripts.push(shell_command_script(&HostCommand::MainButton {
+                button: button.clone(),
+            }));
+        }
+        if let Some(button) = &self.secondary_button {
+            scripts.push(shell_command_script(&HostCommand::SecondaryButton {
+                button: button.clone(),
+            }));
+        }
+        if let Some(visible) = self.back_visible {
+            scripts.push(shell_command_script(&HostCommand::BackButton { visible }));
+        }
+        scripts
+    }
 
-fn build_overlay_webview(
-    window: &Window,
-    containers: &PlatformContainers,
-    layout: &WindowLayout,
-    proxy: EventLoopProxy<Message>,
-    out: Output,
-    #[cfg(windows)] chrome_context: &mut WebContext,
-) -> wry::Result<WebView> {
-    let ipc_proxy = proxy.clone();
-    let ipc_out = out;
-    let nav_proxy = proxy;
-    let builder = shell_base_builder(
-        layout,
-        shell::OVERLAY_URL,
-        true,
-        false,
-        #[cfg(windows)]
-        chrome_context,
-    )
-    .with_ipc_handler(move |request| {
-        debug(|| format!("overlay ipc {}", request.body()));
-        let Some(msg) = parse_overlay_ipc(request.body()) else {
-            return;
-        };
-        match msg {
-            OverlayIpc::ShellReady => {
-                let _ = ipc_proxy.send_event(Message::OverlayReady);
-            }
-            OverlayIpc::Overlay { open } => {
-                let _ = ipc_proxy.send_event(Message::OverlayVisibility(open));
-            }
-            OverlayIpc::ShellInternal {
-                kind: OverlayInternalKind::Reload,
-            } => {
-                let _ = ipc_proxy.send_event(Message::ChromeInternal(ChromeInternalKind::Reload));
-            }
-            OverlayIpc::BridgeEvent { event } => {
-                let _ = ipc_proxy.send_event(Message::BridgeEvent(event));
-            }
-            OverlayIpc::Shell { event } => {
-                ipc_out.send(HelperEvent::Shell { event });
-            }
+    fn replay_overlay_scripts(&self) -> Vec<String> {
+        let mut scripts = Vec::new();
+        if let Some(theme) = &self.theme {
+            scripts.push(shell_command_script(&HostCommand::SetTheme {
+                theme: theme.clone(),
+            }));
         }
-    })
-    .with_navigation_handler(move |url| {
-        let allowed = overlay_navigation_allowed(&url);
-        if allowed {
-            let _ = nav_proxy.send_event(Message::OverlayNavigated);
+        if !self.menu.is_empty() {
+            scripts.push(shell_command_script(&HostCommand::SetMenu {
+                menu: self.menu.clone(),
+            }));
         }
-        allowed
-    });
-    containers.build_overlay(window, builder)
-}
-
-fn build_bot_webview(
-    window: &Window,
-    containers: &PlatformContainers,
-    layout: &WindowLayout,
-    options: &Options,
-    bot_context: &mut WebContext,
-    proxy: EventLoopProxy<Message>,
-    out: Output,
-) -> wry::Result<WebView> {
-    let ipc_proxy = proxy.clone();
-    let load_proxy = proxy;
-    let nav_out = out.clone();
-    let win_out = out.clone();
-    let dl_out = out;
-    let builder = WebViewBuilder::new_with_web_context(bot_context)
-        .with_visible(false)
-        .with_bounds(layout.bot_rect())
-        .with_initialization_script(init_script())
-        .with_ipc_handler(move |request| {
-            debug(|| format!("bot ipc {}", request.body()));
-            if let Some(msg) = parse_bot_ipc(request.body()) {
-                let _ = ipc_proxy.send_event(Message::BotBridge(msg));
-            }
-        })
-        .with_on_page_load_handler(move |event, url| {
-            let msg = match event {
-                PageLoadEvent::Started => Message::BotLoadStarted(url),
-                PageLoadEvent::Finished => Message::BotLoadFinished,
-            };
-            let _ = load_proxy.send_event(msg);
-        })
-        .with_navigation_handler(move |url| {
-            debug(|| format!("bot navigate {url}"));
-            if bot_navigation_allowed(&url) {
-                true
-            } else {
-                nav_out.send(HelperEvent::OpenExternal { url });
-                false
-            }
-        })
-        .with_new_window_req_handler(move |url, _| {
-            win_out.send(HelperEvent::OpenExternal { url });
-            NewWindowResponse::Deny
-        })
-        .with_download_started_handler(move |url, _| {
-            dl_out.send(HelperEvent::OpenExternal { url });
-            false
-        })
-        .with_permission_handler(|_| PermissionResponse::Deny)
-        .with_devtools(false)
-        .with_hotkeys_zoom(false)
-        .with_back_forward_navigation_gestures(false)
-        .with_general_autofill_enabled(false);
-    #[cfg(target_os = "macos")]
-    let builder = match options.data_id {
-        // WKWebView keeps cookies and storage per data-store identifier
-        // (macOS 14+); the directory alone would land in the default store.
-        Some(id) => {
-            use wry::WebViewBuilderExtDarwin;
-            builder.with_data_store_identifier(id)
-        }
-        None => builder,
-    };
-    #[cfg(not(target_os = "macos"))]
-    let _ = options;
-    containers.build_bot(window, builder)
-}
-
-fn reload_bot(bot: &WebView, target: &ReloadTarget) {
-    match target {
-        ReloadTarget::LoadUrl(url) => {
-            let _ = bot.load_url(url);
-        }
-        ReloadTarget::ReloadOrLoad(url) => {
-            let current = bot.url().unwrap_or_default();
-            let needs_load_url = current.is_empty()
-                || current == "about:blank"
-                || current.starts_with("chrome-error://");
-            if needs_load_url || bot.reload().is_err() {
-                let _ = bot.load_url(url);
-            }
-        }
+        scripts
     }
 }
 
@@ -444,8 +159,7 @@ struct AppState {
     bot_stage: BotStage,
     overlay_stage: OverlayStage,
     capture_stage: CaptureStage,
-    capture_path: Option<PathBuf>,
-    current_theme: Option<ThemeColors>,
+    shell_cache: ShellCache,
     out: Output,
 }
 
@@ -453,23 +167,68 @@ impl AppState {
     fn sync_bounds(&self) {
         let full = self.layout.full_rect();
         let _ = self.chrome.set_bounds(full);
-        let _ = self.overlay.set_bounds(full);
+        self.containers
+            .sync_overlay_bounds(&self.window, &self.overlay, full);
         let _ = self.bot.set_bounds(self.layout.bot_rect());
+    }
+
+    fn send_viewport(&self) {
+        let (w, h) = self.layout.bot_viewport();
+        let _ = self.bot.evaluate_script(&receive_event_script(
+            "viewport_changed",
+            &viewport_json(w, h),
+        ));
     }
 
     fn send_viewport_if_live(&self) {
         if self.bot_stage.accepts_live_events() {
-            let (w, h) = self.layout.bot_viewport();
-            let _ = self.bot.evaluate_script(&receive_event_script(
-                "viewport_changed",
-                &viewport_json(w, h),
-            ));
+            self.send_viewport();
+        }
+    }
+
+    fn apply_bot_background(&self) {
+        let color = self
+            .shell_cache
+            .background_color
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .or_else(|| self.shell_cache.theme.as_ref().map(|t| t.bg_color.as_str()))
+            .and_then(parse_hex_rgba);
+        if let Some(rgba) = color {
+            let _ = self.bot.set_background_color(rgba);
+            let _ = self.chrome.set_background_color(rgba);
+        }
+    }
+
+    fn flush_scripts(&self, scripts: Vec<String>) {
+        for script in scripts {
+            let _ = self.bot.evaluate_script(&script);
+        }
+    }
+
+    fn focus_active_layer(&self) {
+        if self.overlay_stage == OverlayStage::Visible {
+            let _ = self.overlay.focus();
+        } else if self.bot_stage.is_visible() {
+            let _ = self.bot.focus();
+        } else {
+            let _ = self.chrome.focus();
+        }
+    }
+
+    fn hide_bot(&self) {
+        self.containers
+            .set_bot_visible(&self.bot, false, self.layout.bot_rect());
+        if self.overlay_stage == OverlayStage::Hidden {
+            let _ = self.chrome.focus();
         }
     }
 
     fn reveal_bot(&mut self) {
+        self.apply_bot_background();
         self.containers
             .set_bot_visible(&self.bot, true, self.layout.bot_rect());
+        self.send_viewport();
         send_to_shell(
             &self.chrome,
             &mut self.chrome_queue,
@@ -480,10 +239,16 @@ impl AppState {
         }
     }
 
-    fn fail_bot(&mut self, message: &str, now: Instant) {
-        if self.bot_stage.on_load_failed() {
-            self.containers
-                .set_bot_visible(&self.bot, false, self.layout.bot_rect());
+    fn fail_bot(&mut self, message: &str, is_crash: bool, now: Instant) {
+        let transitioned = if is_crash {
+            self.bot_stage.on_renderer_terminated()
+        } else {
+            self.bot_stage.on_provisional_load_failed()
+        };
+        if transitioned {
+            self.hide_bot();
+            // Stop scripts executing invisibly behind `#error`.
+            let _ = self.bot.load_url("about:blank");
             send_to_shell(
                 &self.chrome,
                 &mut self.chrome_queue,
@@ -494,37 +259,63 @@ impl AppState {
     }
 
     fn trigger_reload(&mut self, now: Instant) {
-        let Some(target) = self.bot_stage.start_reload(now) else {
+        let Some(launch_url) = self.bot_stage.start_reload(now) else {
             return;
         };
+        self.capture_stage.rearm();
         let reload_js = shell_command_script(&HostCommand::Reload);
         send_to_shell(&self.chrome, &mut self.chrome_queue, reload_js.clone());
         send_to_shell(&self.overlay, &mut self.overlay_queue, reload_js);
-        self.containers
-            .set_bot_visible(&self.bot, false, self.layout.bot_rect());
-        reload_bot(&self.bot, &target);
+        self.hide_bot();
+        if !is_safe_load_url(&launch_url) {
+            self.fail_bot("Unsupported URL", false, now);
+            return;
+        }
+        if let Err(err) = self.bot.load_url(&launch_url) {
+            self.fail_bot(&err.to_string(), false, now);
+        }
     }
 
     fn handle_command(&mut self, command: HostCommand, now: Instant) {
         match &command {
             HostCommand::Load {
-                url, title, theme, ..
+                url,
+                title,
+                theme,
+                menu,
             } => {
                 self.window.set_title(title);
-                self.current_theme = Some(theme.clone());
-                let js = shell_command_script(&command);
+                self.shell_cache = ShellCache {
+                    title: title.clone(),
+                    theme: Some(theme.clone()),
+                    menu: menu.clone(),
+                    ..ShellCache::default()
+                };
+                self.apply_bot_background();
+                let sanitized = HostCommand::Load {
+                    url: String::new(),
+                    title: title.clone(),
+                    theme: theme.clone(),
+                    menu: menu.clone(),
+                };
+                let js = shell_command_script(&sanitized);
                 send_to_shell(&self.chrome, &mut self.chrome_queue, js.clone());
                 send_to_shell(&self.overlay, &mut self.overlay_queue, js);
-                self.containers
-                    .set_bot_visible(&self.bot, false, self.layout.bot_rect());
+                self.hide_bot();
+                self.capture_stage.rearm();
                 let url = url.clone();
                 self.bot_stage.start_load(url.clone(), now);
+                if !is_safe_load_url(&url) {
+                    self.fail_bot("Unsupported URL", false, now);
+                    return;
+                }
                 if let Err(err) = self.bot.load_url(&url) {
-                    self.fail_bot(&err.to_string(), now);
+                    self.fail_bot(&err.to_string(), false, now);
                 }
             }
             HostCommand::SetTitle { title } => {
                 self.window.set_title(title);
+                self.shell_cache.title = title.clone();
                 send_to_shell(
                     &self.chrome,
                     &mut self.chrome_queue,
@@ -532,7 +323,8 @@ impl AppState {
                 );
             }
             HostCommand::SetTheme { theme } => {
-                self.current_theme = Some(theme.clone());
+                self.shell_cache.theme = Some(theme.clone());
+                self.apply_bot_background();
                 let js = shell_command_script(&command);
                 send_to_shell(&self.chrome, &mut self.chrome_queue, js.clone());
                 send_to_shell(&self.overlay, &mut self.overlay_queue, js);
@@ -541,29 +333,78 @@ impl AppState {
                     let _ = self.bot.evaluate_script(&script);
                 }
             }
-            HostCommand::SetMenu { .. } | HostCommand::ShowPopup { .. } => {
+            HostCommand::SetMenu { menu } => {
+                self.shell_cache.menu = menu.clone();
                 send_to_shell(
                     &self.overlay,
                     &mut self.overlay_queue,
                     shell_command_script(&command),
                 );
             }
-            HostCommand::MainButton { .. }
-            | HostCommand::SecondaryButton { .. }
-            | HostCommand::BackButton { .. }
-            | HostCommand::Toast { .. } => {
+            HostCommand::ShowPopup { .. } => {
+                send_to_shell(
+                    &self.overlay,
+                    &mut self.overlay_queue,
+                    shell_command_script(&command),
+                );
+            }
+            HostCommand::MainButton { button } => {
+                self.shell_cache.main_button = Some(button.clone());
                 send_to_shell(
                     &self.chrome,
                     &mut self.chrome_queue,
                     shell_command_script(&command),
                 );
             }
-            HostCommand::HeaderColor { .. }
-            | HostCommand::BackgroundColor { .. }
-            | HostCommand::BottomBarColor { .. } => {
-                let js = shell_command_script(&command);
-                send_to_shell(&self.chrome, &mut self.chrome_queue, js.clone());
-                send_to_shell(&self.overlay, &mut self.overlay_queue, js);
+            HostCommand::SecondaryButton { button } => {
+                self.shell_cache.secondary_button = Some(button.clone());
+                send_to_shell(
+                    &self.chrome,
+                    &mut self.chrome_queue,
+                    shell_command_script(&command),
+                );
+            }
+            HostCommand::BackButton { visible } => {
+                self.shell_cache.back_visible = Some(*visible);
+                send_to_shell(
+                    &self.chrome,
+                    &mut self.chrome_queue,
+                    shell_command_script(&command),
+                );
+            }
+            HostCommand::Toast { .. } => {
+                send_to_shell(
+                    &self.chrome,
+                    &mut self.chrome_queue,
+                    shell_command_script(&command),
+                );
+            }
+            HostCommand::HeaderColor { color } => {
+                self.shell_cache.header_color = Some(color.clone());
+                send_to_shell(
+                    &self.chrome,
+                    &mut self.chrome_queue,
+                    shell_command_script(&command),
+                );
+            }
+            HostCommand::BackgroundColor { color } => {
+                // Only `chrome` and `bot` take app-supplied background colors;
+                // `overlay` stays strictly on Quill's theme so consent popups stay readable.
+                self.shell_cache.background_color = Some(color.clone());
+                self.apply_bot_background();
+                send_to_shell(
+                    &self.chrome,
+                    &mut self.chrome_queue,
+                    shell_command_script(&command),
+                );
+            }
+            HostCommand::BottomBarColor { color } => {
+                self.shell_cache.bottom_bar_color = Some(color.clone());
+                send_to_shell(
+                    &self.chrome,
+                    &mut self.chrome_queue,
+                    shell_command_script(&command),
+                );
             }
             HostCommand::Emit { event, data } => {
                 let script = receive_event_script(event, &data.to_string());
@@ -577,14 +418,15 @@ impl AppState {
     }
 
     fn handle_bot_bridge(&mut self, msg: BotBridgeMessage, now: Instant) {
+        if !self.bot_stage.is_active() {
+            return;
+        }
+        let queued = self.bot_stage.on_bot_bridge_activity();
+        self.flush_scripts(queued);
         match msg {
             BotBridgeMessage::IframeReady => {}
             BotBridgeMessage::RequestViewport | BotBridgeMessage::Expand => {
-                let (w, h) = self.layout.bot_viewport();
-                let _ = self.bot.evaluate_script(&receive_event_script(
-                    "viewport_changed",
-                    &viewport_json(w, h),
-                ));
+                self.send_viewport();
             }
             BotBridgeMessage::RequestSafeArea => {
                 let _ = self
@@ -598,7 +440,7 @@ impl AppState {
                 ));
             }
             BotBridgeMessage::RequestTheme => {
-                if let Some(theme) = &self.current_theme {
+                if let Some(theme) = &self.shell_cache.theme {
                     let _ = self.bot.evaluate_script(&receive_event_script(
                         "theme_changed",
                         &theme_params_json(theme),
@@ -606,10 +448,8 @@ impl AppState {
                 }
             }
             BotBridgeMessage::WebAppReady(event) => {
-                if let Some(queued) = self.bot_stage.on_web_app_ready() {
-                    for script in queued {
-                        let _ = self.bot.evaluate_script(&script);
-                    }
+                if let Some(ready_queued) = self.bot_stage.on_web_app_ready() {
+                    self.flush_scripts(ready_queued);
                     self.reveal_bot();
                     self.capture_stage.schedule_after(now, CAPTURE_READY_DELAY);
                 }
@@ -626,8 +466,8 @@ impl AppState {
             self.reveal_bot();
         }
         if self.bot_stage.on_load_timeout(now) {
-            self.containers
-                .set_bot_visible(&self.bot, false, self.layout.bot_rect());
+            self.hide_bot();
+            let _ = self.bot.load_url("about:blank");
             send_to_shell(
                 &self.chrome,
                 &mut self.chrome_queue,
@@ -635,9 +475,7 @@ impl AppState {
             );
             self.capture_stage.schedule_after(now, CAPTURE_ERROR_DELAY);
         }
-        if self.capture_stage.take_due(now)
-            && let Some(path) = self.capture_path.clone()
-        {
+        if let Some(path) = self.capture_stage.take_due(now) {
             let capture_out = self.out.clone();
             capture::capture(
                 &[&self.chrome, &self.bot, &self.overlay],
@@ -675,14 +513,21 @@ fn build_runtime(
     options: Options,
     out: Output,
 ) -> Result<RuntimeHandles, String> {
-    let window = WindowBuilder::new()
+    let builder = WindowBuilder::new()
         .with_title(&options.title)
         .with_inner_size(LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT))
-        .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
+        .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT));
+    #[cfg(target_os = "linux")]
+    let builder = {
+        use tao::platform::unix::WindowBuilderExtUnix;
+        builder.with_rgba_visual(true)
+    };
+    let window = builder
         .build(event_loop)
         .map_err(|error| format!("window: {error}"))?;
 
-    let containers = PlatformContainers::new(&window).map_err(|e| format!("web view: {e}"))?;
+    let containers =
+        PlatformContainers::new(&window, event_loop).map_err(|e| format!("web view: {e}"))?;
     let layout = WindowLayout::from_window(&window, WINDOW_WIDTH, WINDOW_HEIGHT);
 
     #[cfg(windows)]
@@ -713,7 +558,6 @@ fn build_runtime(
         &options,
         &mut bot_context,
         event_loop.create_proxy(),
-        out.clone(),
     )
     .map_err(|e| format!("web view: {e}"))?;
 
@@ -728,12 +572,22 @@ fn build_runtime(
     )
     .map_err(|e| format!("web view: {e}"))?;
 
+    let finish_proxy = event_loop.create_proxy();
     let fail_proxy = event_loop.create_proxy();
+    let crash_proxy = event_loop.create_proxy();
     let hook_guard = install_bot_load_error_hook(
         &bot,
-        Arc::new(move |message| {
-            let _ = fail_proxy.send_event(Message::BotLoadFailed(message));
-        }),
+        BotLoadCallbacks {
+            on_finish: Arc::new(move |url| {
+                let _ = finish_proxy.send_event(Message::BotLoadFinished(url));
+            }),
+            on_fail: Arc::new(move |message| {
+                let _ = fail_proxy.send_event(Message::BotLoadFailed(message));
+            }),
+            on_crash: Arc::new(move |message| {
+                let _ = crash_proxy.send_event(Message::BotRendererTerminated(message));
+            }),
+        },
     );
 
     let state = AppState {
@@ -747,9 +601,8 @@ fn build_runtime(
         overlay_queue: ShellQueue::Booting(Vec::new()),
         bot_stage: BotStage::Unloaded,
         overlay_stage: OverlayStage::Hidden,
-        capture_stage: CaptureStage::from_option(options.capture.as_ref()),
-        capture_path: options.capture,
-        current_theme: None,
+        capture_stage: CaptureStage::from_option(options.capture),
+        shell_cache: ShellCache::default(),
         out,
     };
 
@@ -764,20 +617,24 @@ fn build_runtime(
 
 fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow: &mut ControlFlow) {
     let now = Instant::now();
+    let main_id = state.window.id();
+    let overlay_id = state.containers.overlay_window_id();
     match event {
         Event::NewEvents(StartCause::ResumeTimeReached { .. }) | Event::MainEventsCleared => {
             state.check_deadlines(now);
         }
         Event::WindowEvent {
+            window_id,
             event: WindowEvent::CloseRequested,
             ..
-        } => state.out.send(HelperEvent::Shell {
+        } if window_id == main_id => state.out.send(HelperEvent::Shell {
             event: ShellEvent::Close { force: false },
         }),
         Event::WindowEvent {
+            window_id,
             event: WindowEvent::Resized(size),
             ..
-        } => {
+        } if window_id == main_id => {
             let logical = size.to_logical::<f64>(state.window.scale_factor());
             if state.layout.set_size(logical.width, logical.height) {
                 state.sync_bounds();
@@ -785,16 +642,39 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
             }
         }
         Event::WindowEvent {
-            event: WindowEvent::ScaleFactorChanged { .. },
+            window_id,
+            event:
+                WindowEvent::ScaleFactorChanged {
+                    scale_factor,
+                    new_inner_size,
+                },
             ..
-        } => {
-            let logical = state
-                .window
-                .inner_size()
-                .to_logical::<f64>(state.window.scale_factor());
+        } if window_id == main_id => {
+            let logical = new_inner_size.to_logical::<f64>(scale_factor);
             state.layout.set_size(logical.width, logical.height);
             state.sync_bounds();
             state.send_viewport_if_live();
+        }
+        Event::WindowEvent {
+            window_id,
+            event: WindowEvent::Moved(_),
+            ..
+        } if window_id == main_id => {
+            state
+                .containers
+                .notify_moved(&state.window, &state.chrome, &state.bot);
+        }
+        Event::WindowEvent {
+            window_id,
+            event: WindowEvent::Focused(true),
+            ..
+        } => {
+            if window_id == main_id {
+                state.focus_active_layer();
+            } else if Some(window_id) == overlay_id && state.overlay_stage == OverlayStage::Visible
+            {
+                let _ = state.overlay.focus();
+            }
         }
         Event::UserEvent(Message::Command(command)) if matches!(*command, HostCommand::Close) => {
             *control_flow = ControlFlow::Exit;
@@ -804,7 +684,13 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
             state.handle_command(*command, now);
         }
         Event::UserEvent(Message::ChromeNavigated) => {
+            let was_ready = matches!(state.chrome_queue, ShellQueue::Ready);
             state.chrome_queue.on_navigated();
+            if was_ready {
+                for script in state.shell_cache.replay_chrome_scripts() {
+                    let _ = state.chrome_queue.push_or_run(script);
+                }
+            }
         }
         Event::UserEvent(Message::ChromeReady) => {
             for script in state.chrome_queue.on_ready() {
@@ -820,6 +706,11 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
         Event::UserEvent(Message::ChromeInternal(kind)) => match kind {
             ChromeInternalKind::OpenMenu => {
                 send_to_shell(
+                    &state.chrome,
+                    &mut state.chrome_queue,
+                    shell_menu_expanded_script(true),
+                );
+                send_to_shell(
                     &state.overlay,
                     &mut state.overlay_queue,
                     shell_open_menu_script(),
@@ -829,8 +720,9 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
                 if let Some(url) = state.bot_stage.current_url()
                     && bot_navigation_allowed(url)
                 {
+                    let stripped = strip_url_fragment(url);
                     state.out.send(HelperEvent::OpenExternal {
-                        url: url.to_string(),
+                        url: stripped.to_string(),
                     });
                 }
             }
@@ -839,7 +731,26 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
             }
         },
         Event::UserEvent(Message::OverlayNavigated) => {
+            let was_ready = matches!(state.overlay_queue, ShellQueue::Ready);
             state.overlay_queue.on_navigated();
+            state.overlay_stage = OverlayStage::Hidden;
+            state.containers.set_overlay_visible(
+                &state.window,
+                &state.overlay,
+                false,
+                state.layout.full_rect(),
+            );
+            send_to_shell(
+                &state.chrome,
+                &mut state.chrome_queue,
+                shell_menu_expanded_script(false),
+            );
+            state.focus_active_layer();
+            if was_ready {
+                for script in state.shell_cache.replay_overlay_scripts() {
+                    let _ = state.overlay_queue.push_or_run(script);
+                }
+            }
         }
         Event::UserEvent(Message::OverlayReady) => {
             for script in state.overlay_queue.on_ready() {
@@ -852,16 +763,20 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
             } else {
                 OverlayStage::Hidden
             };
-            state
-                .containers
-                .set_overlay_visible(&state.overlay, open, state.layout.full_rect());
-            if open {
-                let _ = state.overlay.focus();
-            } else if state.bot_stage.is_visible() {
-                let _ = state.bot.focus();
-            } else {
-                let _ = state.chrome.focus();
+            if !open {
+                send_to_shell(
+                    &state.chrome,
+                    &mut state.chrome_queue,
+                    shell_menu_expanded_script(false),
+                );
             }
+            state.containers.set_overlay_visible(
+                &state.window,
+                &state.overlay,
+                open,
+                state.layout.full_rect(),
+            );
+            state.focus_active_layer();
         }
         Event::UserEvent(Message::BridgeEvent(event_name)) => {
             let script = receive_event_script(&event_name, "{}");
@@ -872,21 +787,31 @@ fn dispatch_event(state: &mut AppState, event: Event<'_, Message>, control_flow:
         Event::UserEvent(Message::BotBridge(msg)) => {
             state.handle_bot_bridge(msg, now);
         }
+        Event::UserEvent(Message::BotOpenExternal(url)) => {
+            if state.bot_stage.is_active() {
+                state.out.send(HelperEvent::OpenExternal { url });
+            }
+        }
         Event::UserEvent(Message::BotLoadStarted(url)) => {
             state.bot_stage.on_load_started(url);
         }
-        Event::UserEvent(Message::BotLoadFinished) => {
-            if let Some(queued) = state.bot_stage.on_load_finished(now) {
-                for script in queued {
-                    let _ = state.bot.evaluate_script(&script);
-                }
+        Event::UserEvent(Message::BotLoadFinished(url)) => {
+            if let Some(queued) = state.bot_stage.on_load_finished(&url, now) {
+                state.flush_scripts(queued);
+                state.send_viewport_if_live();
+                state.out.send(HelperEvent::Shell {
+                    event: ShellEvent::FrameLoaded,
+                });
                 state
                     .capture_stage
                     .schedule_after(now, CAPTURE_FINISHED_DELAY);
             }
         }
         Event::UserEvent(Message::BotLoadFailed(message)) => {
-            state.fail_bot(&message, now);
+            state.fail_bot(&message, false, now);
+        }
+        Event::UserEvent(Message::BotRendererTerminated(message)) => {
+            state.fail_bot(&message, true, now);
         }
         Event::LoopDestroyed => state.out.send(HelperEvent::Closed),
         _ => {}
@@ -941,6 +866,10 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use builders::{parse_data_id, serve_shell};
+    use std::path::PathBuf;
+    use wry::http::header::CONTENT_TYPE;
+    use wry::http::{Request, StatusCode};
 
     #[test]
     fn args_pick_data_dir_and_title() {
@@ -965,6 +894,14 @@ mod tests {
         );
         assert_eq!(parse_data_id("abc"), None);
         assert_eq!(parse_data_id("zz112233445566778899aabbccddeeff"), None);
+    }
+
+    #[test]
+    fn hex_rgba_parses_valid_colors() {
+        assert_eq!(parse_hex_rgba("#1a2b3c"), Some((0x1a, 0x2b, 0x3c, 255)));
+        assert_eq!(parse_hex_rgba("1a2b3c"), None);
+        assert_eq!(parse_hex_rgba("#123"), None);
+        assert_eq!(parse_hex_rgba("#zzzzzz"), None);
     }
 
     #[test]

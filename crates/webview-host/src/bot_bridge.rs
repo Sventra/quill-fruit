@@ -21,24 +21,107 @@ use serde_json::{Map, Value};
 
 /// Maximum length in bytes of a mini-app event name from `bot` IPC.
 const MAX_EVENT_NAME_BYTES: usize = 128;
+/// Maximum queued incoming `receiveEvent` payloads before an async SDK binds.
+const MAX_PENDING_RECEIVE_EVENTS: usize = 64;
 
-const INIT_SCRIPT: &str = r#"(function () {
+/// 128-bit per-instance random hex token gating `bot` main-frame IPC.
+///
+/// WebKit registers `window.webkit.messageHandlers.ipc` on subframes as well
+/// as the main frame, so `bot_bridge` authenticates every message against this
+/// token (injected exclusively into the main frame by `init_script`).
+pub fn new_ipc_token() -> String {
+    use std::fmt::Write as _;
+
+    let mut bytes = [0u8; 16];
+    let _ = getrandom::fill(&mut bytes);
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+const INIT_SCRIPT_TEMPLATE: &str = r#"(function () {
   'use strict';
   try {
-    if (window.self !== window.top) {
+    if (window !== window.top) {
       return;
     }
   } catch (e) {
     return;
   }
+  var TOKEN = __QUILL_TOKEN__;
+  var stringify = JSON.stringify;
+  var toStr = String;
+  var rawIpc = window.ipc && typeof window.ipc.postMessage === 'function'
+    ? window.ipc.postMessage.bind(window.ipc)
+    : null;
+  var pendingEvents = [];
+  var maxPending = __QUILL_MAX_PENDING__;
+
+  function deliverDirect(eventType, eventData) {
+    try {
+      var tg = window.Telegram;
+      if (tg && tg.WebView && typeof tg.WebView.receiveEvent === 'function') {
+        tg.WebView.receiveEvent(eventType, eventData);
+        return true;
+      }
+      var gp = window.TelegramGameProxy;
+      if (gp && typeof gp.receiveEvent === 'function') {
+        gp.receiveEvent(eventType, eventData);
+        return true;
+      }
+      if (typeof window.TelegramGameProxy_receiveEvent === 'function') {
+        window.TelegramGameProxy_receiveEvent(eventType, eventData);
+        return true;
+      }
+    } catch (e) {
+    }
+    return false;
+  }
+
+  function flushPending() {
+    if (!pendingEvents.length) {
+      return;
+    }
+    var remaining = [];
+    for (var i = 0; i < pendingEvents.length; i += 1) {
+      var item = pendingEvents[i];
+      if (!deliverDirect(item[0], item[1])) {
+        remaining.push(item);
+      }
+    }
+    pendingEvents = remaining;
+  }
+
+  function receiveEvent(eventType, eventData) {
+    flushPending();
+    if (!deliverDirect(eventType, eventData)) {
+      if (pendingEvents.length < maxPending) {
+        pendingEvents.push([eventType, eventData]);
+      }
+    }
+  }
+
+  function postBridgeEvent(event, data) {
+    if (!rawIpc) {
+      return;
+    }
+    try {
+      rawIpc(stringify({ t: 'webapp', token: TOKEN, event: event, data: data }));
+    } catch (e) {
+    }
+  }
+
   var proxy = Object.freeze({
     postEvent: function (eventType, eventData) {
+      flushPending();
       if (eventType === undefined || eventType === null) {
         return;
       }
       var event = '';
       try {
-        event = typeof eventType === 'string' ? eventType : String(eventType);
+        event = typeof eventType === 'string' ? eventType : toStr(eventType);
       } catch (e) {
         return;
       }
@@ -51,21 +134,66 @@ const INIT_SCRIPT: &str = r#"(function () {
           if (typeof eventData === 'string') {
             data = eventData;
           } else {
-            var serialized = JSON.stringify(eventData);
+            var serialized = stringify(eventData);
             data = typeof serialized === 'string' ? serialized : '';
           }
         } catch (e) {
           data = '';
         }
       }
-      if (window.ipc && typeof window.ipc.postMessage === 'function') {
-        try {
-          window.ipc.postMessage(JSON.stringify({ t: 'webapp', event: event, data: data }));
-        } catch (e) {
-        }
-      }
+      postBridgeEvent(event, data);
     }
   });
+
+  function lockProp(obj, name, value) {
+    try {
+      Object.defineProperty(obj, name, {
+        value: value,
+        writable: false,
+        configurable: false,
+        enumerable: false
+      });
+    } catch (e) {
+    }
+  }
+
+  lockProp(window, '__quillReceiveEvent', receiveEvent);
+
+  // Prevent untrusted mini-app pages from closing the top-level child WebView
+  // natively on Windows/Linux (route window.close() cleanly to web_app_close).
+  lockProp(window, 'close', function () {
+    postBridgeEvent('web_app_close', '{}');
+  });
+
+  // Defense-in-depth parity with the former <iframe sandbox> without
+  // allow-fullscreen / allow-pointer-lock and Permissions-Policy none.
+  if (typeof Element === 'function' && Element.prototype) {
+    var denyFullscreen = function () {
+      return Promise.reject(new TypeError('Fullscreen disabled'));
+    };
+    for (var i = 0; i < 4; i += 1) {
+      var fsKey = ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen', 'msRequestFullscreen'][i];
+      if (fsKey in Element.prototype) {
+        lockProp(Element.prototype, fsKey, denyFullscreen);
+      }
+    }
+    if ('requestPointerLock' in Element.prototype) {
+      lockProp(Element.prototype, 'requestPointerLock', function () {});
+    }
+  }
+  if (typeof navigator === 'object' && navigator) {
+    lockProp(navigator, 'geolocation', undefined);
+    lockProp(navigator, 'usb', undefined);
+    if (navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices) {
+      lockProp(navigator.mediaDevices, 'getDisplayMedia', function () {
+        return Promise.reject(new TypeError('Display capture disabled'));
+      });
+    }
+  }
+  if ('PaymentRequest' in window) {
+    lockProp(window, 'PaymentRequest', undefined);
+  }
+
   try {
     if (
       !Object.prototype.hasOwnProperty.call(window, 'TelegramWebviewProxy')
@@ -90,9 +218,16 @@ const INIT_SCRIPT: &str = r#"(function () {
 ///
 /// Installs a frozen, non-writable `window.TelegramWebviewProxy.postEvent`
 /// on the top-level document only (matching macOS/Linux main-frame behavior
-/// on Windows WebView2 where init scripts also run in subframes).
-pub fn init_script() -> &'static str {
-    INIT_SCRIPT
+/// on Windows WebView2 where init scripts also run in subframes), bound to
+/// a per-instance IPC `token`.
+pub fn init_script(token: &str) -> String {
+    let token_js = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_string());
+    INIT_SCRIPT_TEMPLATE
+        .replace("__QUILL_TOKEN__", &token_js)
+        .replace(
+            "__QUILL_MAX_PENDING__",
+            &MAX_PENDING_RECEIVE_EVENTS.to_string(),
+        )
 }
 
 /// Parsed IPC message received from the untrusted `bot` web view.
@@ -119,21 +254,35 @@ pub enum BotBridgeMessage {
 #[derive(Deserialize)]
 struct RawBotIpc {
     t: String,
+    #[serde(default)]
+    token: String,
     event: String,
     #[serde(default)]
     data: String,
 }
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 /// Parse one IPC message from the untrusted `bot` web view.
 ///
-/// Accepts ONLY `{ t: "webapp", event, data }` within size limits and ignores
-/// any shell, layout, overlay, or malformed messages.
-pub fn parse_bot_ipc(body: &str) -> Option<BotBridgeMessage> {
-    if body.len() > MAX_IPC_MESSAGE_BYTES {
+/// Accepts ONLY `{ t: "webapp", token, event, data }` with a matching
+/// main-frame token within size limits, and ignores any shell, layout,
+/// overlay, subframe, or malformed messages.
+pub fn parse_bot_ipc(body: &str, expected_token: &str) -> Option<BotBridgeMessage> {
+    if body.len() > MAX_IPC_MESSAGE_BYTES || expected_token.is_empty() {
         return None;
     }
     let raw: RawBotIpc = serde_json::from_str(body).ok()?;
-    if raw.t != "webapp" {
+    if raw.t != "webapp" || !constant_time_eq(raw.token.as_bytes(), expected_token.as_bytes()) {
         return None;
     }
     if raw.event.is_empty()
@@ -166,10 +315,10 @@ fn escape_js_line_separators(json: String) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
-/// JavaScript snippet that delivers `(event_type, event_data)` to
-/// `window.Telegram.WebView.receiveEvent(eventType, eventData)`.
-///
-/// Empty, invalid, or non-object `event_data_json` values safely fall back to `{}`.
+/// JavaScript snippet that delivers `(event_type, event_data)` via the
+/// main-frame dispatcher (supporting `Telegram.WebView.receiveEvent`,
+/// `TelegramGameProxy`, and pre-SDK buffering) using `JSON.parse` on a string
+/// literal so untrusted `"__proto__"` keys stay plain properties.
 pub fn receive_event_script(event_type: &str, event_data_json: &str) -> String {
     let event_js = escape_js_line_separators(
         serde_json::to_string(event_type).unwrap_or_else(|_| "\"\"".to_string()),
@@ -178,11 +327,12 @@ pub fn receive_event_script(event_type: &str, event_data_json: &str) -> String {
         Ok(Value::Object(map)) => Value::Object(map),
         _ => Value::Object(Map::new()),
     };
-    let data_js = escape_js_line_separators(
-        serde_json::to_string(&data_value).unwrap_or_else(|_| "{}".to_string()),
+    let normalized = serde_json::to_string(&data_value).unwrap_or_else(|_| "{}".to_string());
+    let data_str_js = escape_js_line_separators(
+        serde_json::to_string(&normalized).unwrap_or_else(|_| "\"{}\"".to_string()),
     );
     format!(
-        "window.Telegram && window.Telegram.WebView && typeof window.Telegram.WebView.receiveEvent === 'function' && window.Telegram.WebView.receiveEvent({event_js}, {data_js});"
+        "try {{ var __d = JSON.parse({data_str_js}); if (typeof window.__quillReceiveEvent === 'function') {{ window.__quillReceiveEvent({event_js}, __d); }} else if (window.Telegram && window.Telegram.WebView && typeof window.Telegram.WebView.receiveEvent === 'function') {{ window.Telegram.WebView.receiveEvent({event_js}, __d); }} }} catch (_e) {{}}"
     )
 }
 
@@ -254,55 +404,95 @@ mod tests {
 
     #[test]
     fn init_script_defines_frozen_main_frame_proxy() {
-        let js = init_script();
-        assert!(js.contains("window.self !== window.top"));
+        let token = new_ipc_token();
+        assert_eq!(token.len(), 32);
+        let js = init_script(&token);
+        assert!(js.contains("window !== window.top"));
+        assert!(js.contains(&token));
         assert!(js.contains("TelegramWebviewProxy"));
         assert!(js.contains("Object.freeze"));
         assert!(js.contains("Object.defineProperty"));
-        assert!(js.contains("writable: false"));
-        assert!(js.contains("window.ipc"));
+        assert!(js.contains("rawIpc"));
         assert!(js.contains("t: 'webapp'"));
+        assert!(js.contains("web_app_close"));
+        assert!(js.contains("requestFullscreen"));
     }
 
     #[test]
     fn parse_bot_ipc_routes_local_and_forwarded_events() {
+        let tok = "deadbeef01234567deadbeef01234567";
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"iframe_ready","data":"{}"}"#),
+            parse_bot_ipc(
+                &format!(
+                    r#"{{"t":"webapp","token":"{tok}","event":"iframe_ready","data":"{{}}"}}"#
+                ),
+                tok
+            ),
             Some(BotBridgeMessage::IframeReady)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"iframe_will_reload"}"#),
+            parse_bot_ipc(
+                &format!(r#"{{"t":"webapp","token":"{tok}","event":"iframe_will_reload"}}"#),
+                tok
+            ),
             Some(BotBridgeMessage::IframeReady)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_request_viewport"}"#),
+            parse_bot_ipc(
+                &format!(r#"{{"t":"webapp","token":"{tok}","event":"web_app_request_viewport"}}"#),
+                tok
+            ),
             Some(BotBridgeMessage::RequestViewport)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_expand","data":""}"#),
+            parse_bot_ipc(
+                &format!(r#"{{"t":"webapp","token":"{tok}","event":"web_app_expand","data":""}}"#),
+                tok
+            ),
             Some(BotBridgeMessage::Expand)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_request_safe_area"}"#),
+            parse_bot_ipc(
+                &format!(r#"{{"t":"webapp","token":"{tok}","event":"web_app_request_safe_area"}}"#),
+                tok
+            ),
             Some(BotBridgeMessage::RequestSafeArea)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_request_content_safe_area"}"#),
+            parse_bot_ipc(
+                &format!(
+                    r#"{{"t":"webapp","token":"{tok}","event":"web_app_request_content_safe_area"}}"#
+                ),
+                tok
+            ),
             Some(BotBridgeMessage::RequestContentSafeArea)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_request_theme"}"#),
+            parse_bot_ipc(
+                &format!(r#"{{"t":"webapp","token":"{tok}","event":"web_app_request_theme"}}"#),
+                tok
+            ),
             Some(BotBridgeMessage::RequestTheme)
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_ready","data":"{}"}"#),
+            parse_bot_ipc(
+                &format!(
+                    r#"{{"t":"webapp","token":"{tok}","event":"web_app_ready","data":"{{}}"}}"#
+                ),
+                tok
+            ),
             Some(BotBridgeMessage::WebAppReady(HelperEvent::WebApp {
                 event: "web_app_ready".into(),
                 data: "{}".into(),
             }))
         );
         assert_eq!(
-            parse_bot_ipc(r#"{"t":"webapp","event":"web_app_close","data":"{}"}"#),
+            parse_bot_ipc(
+                &format!(
+                    r#"{{"t":"webapp","token":"{tok}","event":"web_app_close","data":"{{}}"}}"#
+                ),
+                tok
+            ),
             Some(BotBridgeMessage::Forward(HelperEvent::WebApp {
                 event: "web_app_close".into(),
                 data: "{}".into(),
@@ -311,9 +501,12 @@ mod tests {
     }
 
     #[test]
-    fn parse_bot_ipc_rejects_shell_layout_and_invalid_messages() {
+    fn parse_bot_ipc_rejects_shell_layout_forged_token_and_invalid_messages() {
+        let tok = "deadbeef01234567deadbeef01234567";
         for rejected in [
-            r#"{"t":"shell","event":{"kind":"close","force":true}}"#,
+            r#"{"t":"webapp","event":"web_app_close","data":"{}"}"#,
+            r#"{"t":"webapp","token":"wrong","event":"web_app_close","data":"{}"}"#,
+            r#"{"t":"shell","token":"deadbeef01234567deadbeef01234567","event":{"kind":"close","force":true}}"#,
             r#"{"t":"shell","event":"menu"}"#,
             r#"{"t":"shell_ready"}"#,
             r#"{"t":"layout","top":56,"bottom":0}"#,
@@ -321,51 +514,56 @@ mod tests {
             r#"{"t":"shell_internal","kind":"open_menu"}"#,
             r#"{"t":"bridge_event","event":"main_button_pressed"}"#,
             r#"{"event":"web_app_ready","data":"{}"}"#,
-            r#"{"t":"webapp","event":"","data":""}"#,
-            r#"{"t":"webapp","event":"web_app_ready","data":null}"#,
+            r#"{"t":"webapp","token":"deadbeef01234567deadbeef01234567","event":"","data":""}"#,
+            r#"{"t":"webapp","token":"deadbeef01234567deadbeef01234567","event":"web_app_ready","data":null}"#,
             "not json",
         ] {
-            assert_eq!(parse_bot_ipc(rejected), None, "{rejected}");
+            assert_eq!(parse_bot_ipc(rejected, tok), None, "{rejected}");
         }
+        assert_eq!(
+            parse_bot_ipc(
+                r#"{"t":"webapp","token":"","event":"web_app_close","data":"{}"}"#,
+                ""
+            ),
+            None
+        );
 
         let long_event = format!(
-            r#"{{"t":"webapp","event":"{}","data":""}}"#,
+            r#"{{"t":"webapp","token":"{tok}","event":"{}","data":""}}"#,
             "e".repeat(MAX_EVENT_NAME_BYTES + 1)
         );
-        assert_eq!(parse_bot_ipc(&long_event), None);
+        assert_eq!(parse_bot_ipc(&long_event, tok), None);
 
         let exact_event = format!(
-            r#"{{"t":"webapp","event":"{}","data":""}}"#,
+            r#"{{"t":"webapp","token":"{tok}","event":"{}","data":""}}"#,
             "e".repeat(MAX_EVENT_NAME_BYTES)
         );
         assert!(matches!(
-            parse_bot_ipc(&exact_event),
+            parse_bot_ipc(&exact_event, tok),
             Some(BotBridgeMessage::Forward(_))
         ));
 
         let huge_data = format!(
-            r#"{{"t":"webapp","event":"web_app_data_send","data":"{}"}}"#,
+            r#"{{"t":"webapp","token":"{tok}","event":"web_app_data_send","data":"{}"}}"#,
             "x".repeat(MAX_WEB_APP_EVENT_BYTES + 1)
         );
-        assert_eq!(parse_bot_ipc(&huge_data), None);
+        assert_eq!(parse_bot_ipc(&huge_data, tok), None);
 
         let huge_body = " ".repeat(MAX_IPC_MESSAGE_BYTES + 1);
-        assert_eq!(parse_bot_ipc(&huge_body), None);
+        assert_eq!(parse_bot_ipc(&huge_body, tok), None);
     }
 
     #[test]
-    fn receive_event_script_passes_object_and_escapes_separators() {
+    fn receive_event_script_passes_object_via_json_parse_and_escapes_separators() {
         let script = receive_event_script("viewport_changed", &viewport_json(384, 600));
-        assert!(script.starts_with(
-            "window.Telegram && window.Telegram.WebView && typeof window.Telegram.WebView.receiveEvent === 'function' && window.Telegram.WebView.receiveEvent(\"viewport_changed\", {"
-        ));
-        assert!(script.ends_with("});"));
-        assert!(script.contains("\"width\":384"));
-        assert!(script.contains("\"height\":600"));
+        assert!(script.contains("JSON.parse("));
+        assert!(script.contains("__quillReceiveEvent(\"viewport_changed\""));
+        assert!(script.contains(r#"\"width\":384"#));
+        assert!(script.contains(r#"\"height\":600"#));
 
         let escaped = receive_event_script(
             "ev\u{2028}\u{2029}\");alert(1);//",
-            r#"{"text":"a\u2028b\u2029c"}"#,
+            r#"{"text":"a\u2028b\u2029c","__proto__":{"polluted":true}}"#,
         );
         assert!(!escaped.contains('\u{2028}'));
         assert!(!escaped.contains('\u{2029}'));
@@ -374,10 +572,7 @@ mod tests {
 
         for fallback in ["", "   ", "null", "123", "[1,2]", "not json", "1);alert(1)"] {
             let s = receive_event_script("main_button_pressed", fallback);
-            assert!(
-                s.ends_with(r#"receiveEvent("main_button_pressed", {});"#),
-                "{fallback}: {s}"
-            );
+            assert!(s.contains(r#"JSON.parse("{}")"#), "{fallback}: {s}");
         }
     }
 
