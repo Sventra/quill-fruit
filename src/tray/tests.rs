@@ -535,3 +535,33 @@ fn badge_count_skips_topics_of_a_forum_the_user_left() {
     with_totals(&mut session);
     assert_eq!(badge_count(&session, &BadgePrefs::default()), 44 + 30);
 }
+
+#[cfg(all(feature = "ui", not(target_os = "linux")))]
+#[test]
+fn a_left_click_on_the_icon_opens_quill_and_other_clicks_do_not() {
+    use tray_icon::{MouseButton, MouseButtonState, Rect, TrayIconEvent, TrayIconId};
+    let position = tray_icon::dpi::PhysicalPosition::new(0.0, 0.0);
+    let click = |button, button_state| TrayIconEvent::Click {
+        id: TrayIconId::new("quill"),
+        position,
+        rect: Rect::default(),
+        button,
+        button_state,
+    };
+    assert!(icon_click_opens(&click(
+        MouseButton::Left,
+        MouseButtonState::Up
+    )));
+    assert!(!icon_click_opens(&click(
+        MouseButton::Left,
+        MouseButtonState::Down
+    )));
+    assert!(!icon_click_opens(&click(
+        MouseButton::Right,
+        MouseButtonState::Up
+    )));
+    assert!(!icon_click_opens(&click(
+        MouseButton::Middle,
+        MouseButtonState::Up
+    )));
+}
