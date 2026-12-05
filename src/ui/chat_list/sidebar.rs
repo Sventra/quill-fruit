@@ -484,8 +484,14 @@ impl QuillApp {
         .w_full();
         // The kit's bounce stretches either end of the list; a pull at the
         // top also opens the stories strip.
+        // Fruit: the list's bottom edge follows the card's corners, so a
+        // lit row scrolled to the end is cut by a curve, not a flat line.
+        let end_radius = crate::ui::fruit::is_on().then(|| self.list_row_corners(cx));
         let bounce = self.chat_list_bounce(
             div()
+                .when_some(end_radius, |this, r| {
+                    this.rounded_b(r).overflow_hidden().clip_rounded()
+                })
                 .relative()
                 .flex()
                 .flex_col()

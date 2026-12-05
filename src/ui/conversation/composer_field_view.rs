@@ -17,9 +17,19 @@ impl QuillApp {
             .flex_1()
             .min_w_0()
             // A field shorter than the buttons beside it is centred on them.
-            .when_some(self.density().composer_field_min_h, |field, height| {
-                field.min_h(px(height)).flex().items_center()
+            // Fruit: as tall as the capsule's row, the text centred in it.
+            .when(self.fruit_header_capsules(), |field| {
+                field
+                    .min_h(px(super::conversation_part1::FRUIT_FIELD_ROW))
+                    .flex()
+                    .items_center()
             })
+            .when_some(
+                self.density()
+                    .composer_field_min_h
+                    .filter(|_| !self.fruit_header_capsules()),
+                |field, height| field.min_h(px(height)).flex().items_center(),
+            )
             .map(|field| self.emoji_words_hover(field, cx))
             // tdesktop hides the field behind a rich draft's preview.
             .when(self.shown_rich_draft().is_some(), |field| field.hidden())

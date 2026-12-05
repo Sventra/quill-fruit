@@ -181,24 +181,7 @@ impl QuillApp {
 
     /// How far the history's rows keep clear of the pills over them.
     pub(in crate::ui) fn history_insets(&self) -> frame::HistoryInsets {
-        let insets = self.conversation_frame().insets();
-        // Fruit design's capsules clip the rows under them
-        // (`history_clip_top`): the rows need no room for the header.
-        match self.history_clip_top() {
-            Some(_) => frame::HistoryInsets {
-                top: px(HISTORY_CLIP_GAP),
-                ..insets
-            },
-            None => insets,
-        }
-    }
-
-    /// QUILL (Fruit design): where the history's rows stop under Fruit's
-    /// header capsules, from the top of the conversation's box; `None`
-    /// where they scroll under the header (Floating, Paned).
-    pub(in crate::ui) fn history_clip_top(&self) -> Option<Pixels> {
-        self.fruit_header_capsules()
-            .then(|| self.slices.window.pill_heights().0 + px(HISTORY_CLIP_GAP))
+        self.conversation_frame().insets()
     }
 
     /// A chat's left tab column: Classic's lined column, or a card.
@@ -410,7 +393,3 @@ fn over_fill(fill: Hsla, tint: Hsla) -> Hsla {
         fill.blend(tint)
     }
 }
-
-/// QUILL (Fruit design): the gap between the header capsules and the first
-/// row under them.
-const HISTORY_CLIP_GAP: f32 = 8.;

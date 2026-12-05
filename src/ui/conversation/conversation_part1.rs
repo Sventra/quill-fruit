@@ -7,9 +7,12 @@ use quill::lang::{keys, tr};
 
 /// Fruit's round buttons and message field: the mockup's 44 pt capsules.
 const FRUIT_CAPSULE: f32 = 44.;
-/// The field's inset: its text starts 18 pt in.
-const FRUIT_FIELD_INSET_LEFT: f32 = 18.;
+/// The field's inset: with the field's own padding its text starts
+/// about 16 pt in.
+const FRUIT_FIELD_INSET_LEFT: f32 = 6.;
 const FRUIT_FIELD_INSET_Y: f32 = 4.;
+/// The field's row inside the capsule; a one-line field is centred in it.
+pub(super) const FRUIT_FIELD_ROW: f32 = FRUIT_CAPSULE - 2. * FRUIT_FIELD_INSET_Y;
 
 impl QuillApp {
     /// One part of the open chat's column: the composer
@@ -447,7 +450,7 @@ impl QuillApp {
                                 .relative()
                                 .flex()
                                 .items_end()
-                                .min_h(px(FRUIT_CAPSULE - 2. * FRUIT_FIELD_INSET_Y))
+                                .min_h(px(FRUIT_FIELD_ROW))
                                 .gap(px(self.density().composer_gap))
                                 .children(middle_row),
                         )
