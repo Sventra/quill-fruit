@@ -174,6 +174,8 @@ enum Phase {
         handle: Handle<SniTray>,
         publisher: Publisher,
         shown: Shown,
+        /// The color picture shown (`tray::color_icon::revision`).
+        picture: u64,
     },
 }
 
@@ -315,6 +317,7 @@ impl TrayState {
                         publisher: spawn_publisher(&handle),
                         handle,
                         shown: *started_with,
+                        picture: crate::tray::color_icon::revision(),
                     }
                 }
                 Ok(None) | Err(TryRecvError::Disconnected) => {
@@ -326,6 +329,7 @@ impl TrayState {
                 handle,
                 publisher,
                 shown,
+                picture,
             } => {
                 if handle.is_closed() {
                     // The watcher went away (shell restart): register again.
@@ -334,9 +338,12 @@ impl TrayState {
                     // The service stopped answering: start a fresh one.
                     drop(handle.shutdown());
                     self.phase = Phase::Idle(Instant::now() + RETRY_EVERY);
-                } else if *shown != (unread, toggles) {
+                } else if *shown != (unread, toggles)
+                    || *picture != crate::tray::color_icon::revision()
+                {
                     publisher.publish((unread, toggles));
                     *shown = (unread, toggles);
+                    *picture = crate::tray::color_icon::revision();
                 }
             }
         }
