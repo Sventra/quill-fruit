@@ -652,3 +652,46 @@ fn a_second_create_waits_for_the_first_one_in_flight(cx: &mut TestAppContext) {
         assert!(!app.video_chat_create_in_flight());
     });
 }
+
+#[gpui_kit::test]
+fn an_empty_call_is_empty_and_its_button_says_join(cx: &mut TestAppContext) {
+    use crate::ui::dialogs::rtmp_stream::voice_chat_button_label;
+    use quill::state::ChatCall;
+    let (app, mut main) = open_main(cx);
+    let set_call = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, people: bool| {
+        app.update(vcx, |app, cx| {
+            if let Some(chat) = app
+                .demo_session
+                .as_mut()
+                .and_then(|s| s.chats.get_mut(&CHANNEL))
+            {
+                chat.video_chat = Some(VideoChatInfo {
+                    group_call_id: NEW_CALL,
+                    has_participants: people,
+                    default_participant_id: None,
+                });
+            }
+            cx.notify();
+        });
+        frames(vcx);
+    };
+    set_call(&app, &mut main, false);
+    assert_eq!(
+        app.read_with(&main, |app, _| app.chat_call(ChatId(CHANNEL))),
+        ChatCall::Empty
+    );
+    assert_eq!(
+        voice_chat_button_label(ChatCall::Empty),
+        voice_chat_button_label(ChatCall::Live),
+        "an empty call joins, so the button says Join"
+    );
+    assert_ne!(
+        voice_chat_button_label(ChatCall::Empty),
+        voice_chat_button_label(ChatCall::None)
+    );
+    set_call(&app, &mut main, true);
+    assert_eq!(
+        app.read_with(&main, |app, _| app.chat_call(ChatId(CHANNEL))),
+        ChatCall::Live
+    );
+}
