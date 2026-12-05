@@ -736,7 +736,12 @@ pub(in crate::ui) fn session_history_row(
                 this.child(chip.when(media_led, |chip| chip.px_2()))
             })
             .when_some(keyboard, |this, keyboard| this.child(keyboard))
-            .when_some(chip_row, |this, chips| this.child(chips))
+            .when_some(chip_row, |this, chips| {
+                this.child(chips.when(
+                    media_led && !bubbleless,
+                    super::reaction_chip_row::under_media,
+                ))
+            })
             .into_any_element(),
     )
     .filter(|_| !extra_is_empty);

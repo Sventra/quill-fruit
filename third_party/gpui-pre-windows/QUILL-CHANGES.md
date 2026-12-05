@@ -693,6 +693,14 @@ snapshot lost. `src/window.rs` forwards `snapshot_max_side`,
 `src/backdrop_glass.rs`: `max_atlas_side` is shared with the snapshot pool. `src/shaders.hlsl`: bit 2 of the
 polychrome flags divides the sample by its alpha.
 
+- `src/directx_renderer.rs` `draw_paths`: binds the path curve and paint
+  buffers (slots 2 and 3) right before every path batch, and is the only
+  place that binds them (the upload no longer does). Any pass that uses
+  slots 2 and 3 (the glass pass `backdrop_glass`, the NV12 surfaces in
+  `yuv_surfaces`) leaves its own resources or nothing there, so a path
+  drawn after a lens or a video frame (a text field's selection, a drawn
+  shape) read no curves and painted nothing.
+
 - `clipboard.rs`, `platform.rs`: an image write also promises a 24-bit
   `CF_DIB` (delayed rendering). The registered "PNG" format alone pastes
   nowhere in most Windows apps. The hidden platform window owns the
