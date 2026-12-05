@@ -218,8 +218,9 @@ pub(crate) struct Surfaces {
     pub(crate) toast_shown: Cell<f32>,
     pub(crate) edit_bar: std::cell::RefCell<Presence<quill::composer::ComposerEdit>>,
     pub(crate) reply_bar: std::cell::RefCell<Presence<quill::composer::ComposerReplyTo>>,
-    /// Fruit's reply bar, pulled out of the field as goo on the goo's clock.
-    pub(crate) fruit_reply_drop: std::cell::RefCell<Presence<quill::composer::ComposerReplyTo>>,
+    /// Fruit's edit or reply bar, pulled out of the field as goo on the
+    /// goo's clock.
+    pub(crate) fruit_field_bar: std::cell::RefCell<Presence<super::fruit::FieldBar>>,
     pub(crate) forward_bar: std::cell::RefCell<Presence<()>>,
     pub(crate) pinned_bar: std::cell::RefCell<Presence<PinnedShown>>,
     pub(crate) media_panel: Presence<super::media_panel::PanelTab>,
@@ -242,7 +243,7 @@ impl Surfaces {
             toast_shown: Cell::new(1.),
             edit_bar: std::cell::RefCell::new(Presence::new(SLIDE, EXIT, linear, now)),
             reply_bar: std::cell::RefCell::new(Presence::new(SLIDE, EXIT, linear, now)),
-            fruit_reply_drop: std::cell::RefCell::new(Presence::new(
+            fruit_field_bar: std::cell::RefCell::new(Presence::new(
                 super::goo::DRIP,
                 super::goo::DRIP_BACK,
                 linear,

@@ -1,7 +1,8 @@
-//! Fruit design's reply bar: not a header inside the message field but a
+//! Fruit design's edit and reply bars: not a header inside the message
+//! field but a
 //! capsule of its own above it, pulled out of the field's top as goo
 //! (`goo::Sheet`) the way the AI drop leaves the "+" capsule, and drawn
-//! back in when the reply goes. The goo paints under the field's capsule
+//! back in when the edit or reply ends. The goo paints under the field's capsule
 //! (whose glass is the goo's colour) and over the bar's glass, which shows
 //! as the goo fades; the bar's content opens from a sliver over everything.
 #![deny(clippy::indexing_slicing)]
@@ -11,6 +12,14 @@ use crate::ui::goo::{self, Sheet};
 use crate::ui::surface_reveal::MeasureSize;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+/// What the bar above the field shows: an edit over a reply, as the
+/// composer's own bars stack.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::ui) enum FieldBar {
+    Edit(quill::composer::ComposerEdit),
+    Reply(quill::composer::ComposerReplyTo),
+}
 
 /// Between the bar and the field (the composer's `gap_2`).
 const GAP: f32 = 8.0;
@@ -22,19 +31,20 @@ const CONTENT_GUESS: f32 = 40.0;
 
 impl QuillApp {
     /// The message field's capsule (`field`, its row and what hangs over
-    /// it), `height` tall when one line, with the reply bar above it while
-    /// a reply is set.
+    /// it), `height` tall when one line, with the edit or reply bar above
+    /// it while one is set.
     pub(in crate::ui) fn fruit_field_capsule(
         &self,
         field: Div,
         height: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let drawn = self.follow_bar(
-            &self.frame.surfaces.fruit_reply_drop,
-            self.chat_ui.reply().cloned(),
-            cx,
-        );
+        let state = match (self.chat_ui.pending_edit(), self.chat_ui.reply()) {
+            (Some(edit), _) => Some(FieldBar::Edit(edit.for_display())),
+            (None, Some(reply)) => Some(FieldBar::Reply(reply.clone())),
+            (None, None) => None,
+        };
+        let drawn = self.follow_bar(&self.frame.surfaces.fruit_field_bar, state, cx);
         let Some(drawn) = drawn else {
             return self
                 .capsule_frame(field, cx)
@@ -42,7 +52,11 @@ impl QuillApp {
                 .into_any_element();
         };
         let progress = goo::demo_drip_at().unwrap_or(drawn.shown);
-        let measured = self.frame.surfaces.reply_bar_size.height.clone();
+        let surfaces = &self.frame.surfaces;
+        let measured = match drawn.value {
+            FieldBar::Edit(_) => surfaces.edit_bar_size.height.clone(),
+            FieldBar::Reply(_) => surfaces.reply_bar_size.height.clone(),
+        };
         let content = match f32::from(measured.get()) {
             h if h > 0.0 => h,
             _ => CONTENT_GUESS,
@@ -66,9 +80,10 @@ impl QuillApp {
         let banner = MeasureSize {
             height: Some(measured),
             width: None,
-            child: self
-                .composer_reply_banner(&drawn.value, cx)
-                .into_any_element(),
+            child: match &drawn.value {
+                FieldBar::Edit(edit) => self.composer_edit_banner(edit, cx).into_any_element(),
+                FieldBar::Reply(reply) => self.composer_reply_banner(reply, cx).into_any_element(),
+            },
         };
         // Opens from a thin sliver across the bar's middle.
         let label = div()
