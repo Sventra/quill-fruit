@@ -151,7 +151,15 @@ impl QuillApp {
     pub(super) fn close_story_composer(&mut self, cx: &mut Context<Self>) {
         // Not silent: the status line says what it waits on, and the press
         // says why the box stays.
-        if self.story_composer_still_out(cx) || self.story_composer_asks_to_close(cx) {
+        if self.story_composer_still_out(cx) {
+            return;
+        }
+        // Over the story editor, the send box goes back to the edit.
+        if self.stories.editor.is_some() {
+            self.story_editor_back(cx);
+            return;
+        }
+        if self.story_composer_asks_to_close(cx) {
             return;
         }
         self.end_story_composer(cx);
@@ -160,6 +168,7 @@ impl QuillApp {
     /// The composer is done (a saved edit) or its screen goes: closes it
     /// whatever stage it was in.
     pub(super) fn end_story_composer(&mut self, cx: &mut Context<Self>) {
+        self.stories.editor = None;
         self.stories.composer.close();
         self.forget_story_composer_opening();
         cx.notify();
@@ -386,6 +395,17 @@ impl QuillApp {
         paths: &[std::path::PathBuf],
         cx: &mut Context<Self>,
     ) {
+        // A photo for a new story or a repost opens the editor on it
+        // (tdesktop opens every picked story photo in its editor).
+        if !self.stories.composer.is_edit()
+            && self.stories.composer.repost_source().is_none()
+            && self.stories.editor.is_none()
+            && paths
+                .iter()
+                .any(|path| self.open_story_editor(path.clone(), cx))
+        {
+            return;
+        }
         let composer = &mut self.stories.composer;
         if !paths.iter().any(|path| composer.pick_media(path)) {
             composer.set_error(tr(keys::Q_MEDIA_ONLY_PHOTOS_AND_VIDEOS_STORIES));

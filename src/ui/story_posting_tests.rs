@@ -56,6 +56,12 @@ fn picture(folder: &Folder) -> PathBuf {
     path
 }
 
+fn video(folder: &Folder) -> PathBuf {
+    let path = folder.0.join("clip.mp4");
+    std::fs::write(&path, b"mp4").expect("a video");
+    path
+}
+
 /// Drafts in `folder` with one saved draft for `poster`; returns its id.
 fn drafts_with_one(folder: &Folder, poster: Option<i64>, caption: &str) -> (StoryDrafts, u64) {
     let mut drafts = StoryDrafts::empty(folder.0.join("drafts"));
@@ -102,7 +108,7 @@ fn closing_asks_only_after_a_change(cx: &mut TestAppContext) {
         );
 
         app.open_story_composer(window, cx);
-        app.take_story_media(&[picture(&dir)], cx);
+        app.take_story_media(&[video(&dir)], cx);
         app.close_story_composer(cx);
         let id = app.stories.composer.id;
         assert_eq!(
@@ -175,7 +181,7 @@ fn a_drop_opens_the_composer_with_it(cx: &mut TestAppContext) {
         app.stories.posting.set_demo_drafts(drafts);
         assert!(!app.has_story_drafts(None));
         let me = me(app);
-        app.start_new_story(me, Some(vec![picture(&dir)]), window, cx);
+        app.start_new_story(me, Some(vec![video(&dir)]), window, cx);
         assert!(app.stories.composer.is_open());
         assert!(app.stories.composer.media.is_some());
         assert_eq!(app.stories.posting.boxed, PostingBox::Closed);

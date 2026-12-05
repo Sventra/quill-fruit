@@ -93,6 +93,12 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         |app| app.stories.page.is_some(),
         |app, _, cx| app.close_story_page(cx)
     ),
+    // The story editor covers the composer while it is in front.
+    layer!(
+        "story-editor",
+        |app| app.story_editor_in_front(),
+        |app, window, cx| app.story_editor_escape(window, cx)
+    ),
     // Phase 9.3: the story composer is above the story viewer.
     layer!(
         "story-composer",

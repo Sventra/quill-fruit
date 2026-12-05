@@ -636,6 +636,7 @@ mod story_albums;
 mod story_composer;
 mod story_composer_music;
 mod story_composer_stage;
+mod story_editor;
 mod story_insights_ui;
 mod story_more;
 mod story_posting;
