@@ -43,17 +43,6 @@ fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.render_frame(cx));
 }
 
-/// Draws one frame without invalidating `Entity::cached` views (unlike
-/// `render_frame`, which calls `window.refresh()`).
-fn draw_frame(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(16));
-    cx.update(|window, cx| {
-        window.simulate_next_frame(cx);
-    });
-    cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-}
-
 fn open(cx: &mut TestAppContext) -> Option<(VisualTestContext, Entity<Strip>)> {
     cx.update(|cx| {
         gpui_kit::init(cx);
@@ -161,9 +150,7 @@ fn indicator_ignores_subpixel_bounds_jitter_mid_spring(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn classic_folder_switch_keeps_sidebar_rows_cached_while_indicator_springs(
-    cx: &mut TestAppContext,
-) {
+fn classic_folder_switch_springs_underline_on_animation_layer(cx: &mut TestAppContext) {
     use super::FolderSlotKind;
     use crate::ui::app::QuillApp;
     use crate::ui::appearance::own_appearance_prefs;
@@ -197,45 +184,70 @@ fn classic_folder_switch_keeps_sidebar_rows_cached_while_indicator_springs(
     app.update(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = LayoutStyle::Classic);
     });
-    for _ in 0..4 {
-        draw_frame(&mut vcx);
-    }
     vcx.run_until_parked();
+    for _ in 0..4 {
+        vcx.update(|window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+        });
+        vcx.run_until_parked();
+    }
+    let _ = crate::ui::frame_clock::frames_over(&mut vcx, 1);
 
-    let start = vcx.debug_bounds("tab-indicator").expect("indicator drawn");
-    let renders_before = app.read_with(&vcx, |app, _| app.slices.sidebar_rows_renders());
+    let start = app
+        .read_with(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        .expect("underline drawn");
 
     // Switch to the Unread folder slot via the folder-tab action path.
     app.update(&mut vcx, |app, cx| {
         app.select_folder_slot(FolderSlotKind::Unread, cx);
     });
-    draw_frame(&mut vcx);
-    let renders_after_switch = app.read_with(&vcx, |app, _| app.slices.sidebar_rows_renders());
-    assert!(
-        renders_after_switch > renders_before && renders_after_switch <= renders_before + 2,
-        "switching folder tab should re-render SidebarRows for the new list ({renders_before} -> {renders_after_switch})"
-    );
+    vcx.update(|window, cx| window.draw(cx).clear(cx));
+    vcx.run_until_parked();
+    let _ = crate::ui::frame_clock::take_slice_renders();
 
-    // Subsequent underline spring frames must NOT rebuild SidebarRows.
+    // Advance a few 16ms frames: the underline should spring toward Unread
+    // solely on Sidebar's live AnimationLayer without re-rendering Sidebar.
     for _ in 0..3 {
-        draw_frame(&mut vcx);
+        vcx.executor().advance_clock(Duration::from_millis(16));
+        vcx.run_until_parked();
     }
-    let mid = vcx.debug_bounds("tab-indicator").expect("indicator drawn");
+    let mid = app
+        .read_with(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        .expect("underline drawn mid-spring");
     assert!(
         mid.origin.x > start.origin.x,
         "underline indicator should spring toward Unread ({start:?} -> {mid:?})"
     );
-    for _ in 0..25 {
-        draw_frame(&mut vcx);
-    }
-    let end = vcx.debug_bounds("tab-indicator").expect("indicator drawn");
+
+    let drawn = crate::ui::frame_clock::frames_over(&mut vcx, 1);
+    let end = app
+        .read_with(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        .expect("underline drawn settled");
     assert!(
         end.origin.x > mid.origin.x,
         "underline indicator should continue settling smoothly ({mid:?} -> {end:?})"
     );
-    let renders_after_spring = app.read_with(&vcx, |app, _| app.slices.sidebar_rows_renders());
+    assert!(
+        drawn.get("animation layer").copied().unwrap_or(0) > 5,
+        "underline spring should tick on animation layer: {drawn:?}"
+    );
     assert_eq!(
-        renders_after_spring, renders_after_switch,
-        "underline spring frames must replay cached SidebarRows instead of rebuilding chat rows"
+        drawn.get("sidebar"),
+        None,
+        "underline spring frames must leave cached Sidebar untouched: {drawn:?}"
+    );
+    assert_eq!(
+        drawn.get("app"),
+        None,
+        "underline spring frames must not re-render QuillApp: {drawn:?}"
+    );
+
+    // Once settled, no idle animation layer ticks continue.
+    let idle = crate::ui::frame_clock::frames_over(&mut vcx, 1);
+    assert_eq!(
+        idle.get("animation layer"),
+        None,
+        "settled underline must stop ticking: {idle:?}"
     );
 }

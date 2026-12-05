@@ -38,6 +38,7 @@ use super::app::QuillApp;
 use super::conversation::ConversationPart;
 use super::frame_clock::TickDraw;
 use crate::ui::chrome::frame::ConversationFrame;
+use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
 use quill::ids::ChatId;
 use std::cell::Cell;
@@ -48,18 +49,14 @@ use slice_elements::{MeasureHeight, SliceScope};
 mod chat_switch;
 mod composer_glide;
 mod floating_column;
-mod sidebar_slots;
 mod window_slices;
 pub(super) use window_slices::WindowSlices;
 
 /// Which part of `QuillApp` a slice draws.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum SliceKind {
-    /// The chat list column (ready mode): header, folder tabs, search.
+    /// The chat list column (ready mode).
     Sidebar,
-    /// The chat list's virtualized rows (cached independently of the
-    /// folder-tab strip's spring animation).
-    SidebarRows,
     /// Header and history of the open chat (with the composer when there
     /// is no composer slice).
     Conversation,
@@ -116,7 +113,6 @@ struct SliceParts {
 #[derive(Default)]
 pub(super) struct Slices {
     sidebar: Option<SliceParts>,
-    sidebar_rows: Option<SliceParts>,
     /// The slices of the window whose state is in place.
     pub(super) window: WindowSlices,
     /// The media viewer's media box and its chrome, while the viewer is
@@ -132,22 +128,12 @@ pub(super) struct Slices {
     image_cache: Option<Entity<super::image_budget::BoundedImageCache>>,
     /// Waits for the image cache's idle trim (`image_budget::IDLE_AFTER`).
     idle_trim: Option<Task<()>>,
-    /// The viewer overlay's own render counter isn't needed; track
-    /// `SidebarRows` renders for folder-switch regression tests.
-    #[cfg(test)]
-    #[cfg(feature = "demo-capture")]
-    sidebar_rows_renders: Cell<usize>,
     /// The slice whose content is being rendered, laid out or painted, in
     /// any window (`None`: the window's own view).
     scope: Rc<Cell<Option<EntityId>>>,
 }
 
 impl Slices {
-    #[cfg(test)]
-    #[cfg(feature = "demo-capture")]
-    pub(in crate::ui) fn sidebar_rows_renders(&self) -> usize {
-        self.sidebar_rows_renders.get()
-    }
     /// The composer's height as last laid out.
     pub(super) fn composer_height(&self) -> Pixels {
         self.window.composer_height.get()
@@ -191,7 +177,7 @@ impl Slices {
 
     /// Whether content being built now belongs to the chat list.
     pub(super) fn in_sidebar(&self) -> bool {
-        self.in_slice(self.sidebar.as_ref()) || self.in_slice(self.sidebar_rows.as_ref())
+        self.in_slice(self.sidebar.as_ref())
     }
 
     /// Whether content being built now belongs to the conversation.
@@ -250,7 +236,6 @@ impl Slices {
     fn layered(&self) -> impl Iterator<Item = EntityId> {
         [
             &self.sidebar,
-            &self.sidebar_rows,
             &self.window.conversation,
             &self.window.header,
             &self.window.panel,
@@ -282,33 +267,21 @@ impl QuillApp {
             painter: cx.new(|_| AnimationLayer::new(layer.clone(), app.clone(), None)),
             layer,
         };
-        let rows_layer = Layer::default();
-        let sidebar_rows = SliceParts {
-            slice: cx.new(|_| AppSlice::new(app.clone(), SliceKind::SidebarRows, None)),
-            painter: cx.new(|_| AnimationLayer::new(rows_layer.clone(), app.clone(), None)),
-            layer: rows_layer,
-        };
         self.slices.window = WindowSlices::new(None, cx);
         self.slices.viewer = Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::Viewer, None)));
         self.slices.viewer_chrome =
             Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::ViewerChrome, None)));
         self.slices.story = Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::Story, None)));
         self.slices.app_only = Some(cx.new(|_| AppOnly));
-        self.slices.main_views = [
-            sidebar.slice.entity_id(),
-            sidebar.painter.entity_id(),
-            sidebar_rows.slice.entity_id(),
-            sidebar_rows.painter.entity_id(),
-        ]
-        .into_iter()
-        .chain(self.slices.window.view_ids())
-        .chain(self.slices.viewer.as_ref().map(Entity::entity_id))
-        .chain(self.slices.viewer_chrome.as_ref().map(Entity::entity_id))
-        .chain(self.slices.story.as_ref().map(Entity::entity_id))
-        .chain(self.slices.app_only_id())
-        .collect();
+        self.slices.main_views = [sidebar.slice.entity_id(), sidebar.painter.entity_id()]
+            .into_iter()
+            .chain(self.slices.window.view_ids())
+            .chain(self.slices.viewer.as_ref().map(Entity::entity_id))
+            .chain(self.slices.viewer_chrome.as_ref().map(Entity::entity_id))
+            .chain(self.slices.story.as_ref().map(Entity::entity_id))
+            .chain(self.slices.app_only_id())
+            .collect();
         self.slices.sidebar = Some(sidebar);
-        self.slices.sidebar_rows = Some(sidebar_rows);
         let scope = self.slices.scope.clone();
         self.slices.image_cache =
             Some(cx.new(|_| super::image_budget::BoundedImageCache::new(scope)));
@@ -324,7 +297,6 @@ impl QuillApp {
             .slices
             .sidebar
             .iter()
-            .chain(self.slices.sidebar_rows.iter())
             .map(|parts| parts.slice.entity_id())
             .chain(self.conversation_slices(cx))
             .chain(self.slices.viewer.iter().map(Entity::entity_id))
@@ -422,30 +394,8 @@ impl QuillApp {
         super::glyph_sweep::begin_for(&sweeping, cx);
     }
 
-    /// Redraw the chat list (pinned drag, folder change, keyboard
-    /// navigation): both the sidebar header/tabs and the chat rows.
+    /// Redraw only the chat list (pinned drag follows the pointer).
     pub(super) fn notify_sidebar(&self, cx: &mut Context<Self>) {
-        match &self.slices.sidebar {
-            Some(slice) => {
-                let id = slice.slice.entity_id();
-                let rows_id = self
-                    .slices
-                    .sidebar_rows
-                    .as_ref()
-                    .map(|rows| rows.slice.entity_id());
-                let app: &mut App = cx;
-                app.notify(id);
-                if let Some(rows_id) = rows_id {
-                    app.notify(rows_id);
-                }
-            }
-            None => cx.notify(),
-        }
-    }
-
-    /// Redraw only the sidebar's chrome (folder-tab strip scroll fade),
-    /// letting cached chat rows replay untouched.
-    pub(super) fn notify_sidebar_chrome(&self, cx: &mut Context<Self>) {
         match &self.slices.sidebar {
             Some(slice) => {
                 let id = slice.slice.entity_id();
@@ -598,7 +548,6 @@ impl QuillApp {
     pub(super) fn tick_animation_layer(&self, painter: EntityId, cx: &mut Context<Self>) {
         let Some(parts) = [
             self.slices.sidebar.as_ref(),
-            self.slices.sidebar_rows.as_ref(),
             self.slices.window.conversation.as_ref(),
             self.slices.window.panel.as_ref(),
         ]
@@ -627,7 +576,6 @@ impl QuillApp {
     pub(super) fn idle_layer_tick(&self, target: EntityId, draw: TickDraw) -> Option<u32> {
         let parts = [
             self.slices.sidebar.as_ref(),
-            self.slices.sidebar_rows.as_ref(),
             self.slices.window.conversation.as_ref(),
         ]
         .into_iter()
@@ -637,9 +585,46 @@ impl QuillApp {
         (layer > 0 && !parts.layer.changes_in(draw)).then_some(layer)
     }
 
-    /// How far the composer sits, or wait — `sidebar_slot` and
-    /// `sidebar_rows_slot` live in `app_slice/sidebar_slots.rs`.
-    ///
+    /// The chat list, as a cached slice filling its laid-out column,
+    /// with its layer painting the animated content just above it.
+    /// Floating: the column owns its gutter on the left, top and bottom,
+    /// and the list sits in a card inside it.
+    pub(super) fn sidebar_slot(&self, cx: &App) -> AnyElement {
+        let chrome = self.chrome();
+        let gutter = px(chrome.metrics.gutter);
+        let column = div()
+            .id("sidebar-slot")
+            .role(gpui_kit::Role::Group)
+            .a11y_tag(quill::agent::ui_driver::redact::REGION_CHAT_LIST)
+            .relative()
+            .w(gutter + self.list_width() + px(self.folder_rail_width()))
+            .flex_none()
+            .h_full()
+            .pl(gutter)
+            .py(gutter);
+        let card = super::chrome::frames::card(
+            div()
+                .debug_selector(|| "sidebar-card".into())
+                .relative()
+                .size_full(),
+            &chrome,
+            cx.theme(),
+            self.card_glass(cx).as_ref(),
+        );
+        match &self.slices.sidebar {
+            Some(parts) => {
+                super::image_budget::slice_shown(parts.slice.entity_id(), None);
+                column
+                    .child(
+                        card.child(parts.slice.clone().cached(full()))
+                            .child(parts.painter.clone().live()),
+                    )
+                    .into_any_element()
+            }
+            None => column.child(card).into_any_element(),
+        }
+    }
+
     /// The conversation, as a cached slice filling the remaining width,
     /// with its layer painting the history's animations just above it,
     /// and the composer slice below (painted after the layer, so its
@@ -798,7 +783,6 @@ impl QuillApp {
     fn slice_layer(&self, kind: SliceKind) -> Option<Layer> {
         match kind {
             SliceKind::Sidebar => self.slices.sidebar.as_ref(),
-            SliceKind::SidebarRows => self.slices.sidebar_rows.as_ref(),
             SliceKind::Conversation => self.slices.window.conversation.as_ref(),
             SliceKind::Header => self.slices.window.header.as_ref(),
             SliceKind::Composer
@@ -865,22 +849,6 @@ impl QuillApp {
                 let auth = quill::auth::view_for(&auth_state);
                 self.sidebar(&auth, false, false, false, false, window, cx)
             }
-            SliceKind::SidebarRows => {
-                #[cfg(test)]
-                #[cfg(feature = "demo-capture")]
-                self.slices
-                    .sidebar_rows_renders
-                    .set(self.slices.sidebar_rows_renders.get() + 1);
-                if self.pane_mode() == super::app::PaneMode::Ready
-                    && self.chat_list.tab == super::chat_list_state::SidebarTab::Chats
-                    && !self.search_is_open()
-                {
-                    let focus_visible = self.chat_list_focus_visible(window);
-                    self.sidebar_chats_rows(focus_visible, window, cx)
-                } else {
-                    Empty.into_any_element()
-                }
-            }
             SliceKind::Conversation => {
                 self.slices.window.mark_conversation_rendered();
                 // Position ticks notify only the slices, so the knob and the
@@ -933,7 +901,6 @@ impl Render for AppSlice {
         let (kind, slice_window) = (self.kind, self.window);
         super::frame_clock::trace_slice_render(match (kind, slice_window) {
             (SliceKind::Sidebar, _) => "sidebar",
-            (SliceKind::SidebarRows, _) => "sidebar-rows",
             (SliceKind::Conversation, None) => "conversation",
             (SliceKind::Conversation, Some(_)) => "chat window conversation",
             (SliceKind::Header, None) => "header",
