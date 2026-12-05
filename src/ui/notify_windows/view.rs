@@ -200,18 +200,25 @@ impl NotifyView {
             TEXT_RIGHT
         };
         let theme = cx.theme();
+        let fruit = crate::ui::fruit::is_on();
         let picture = if hide_sender {
-            logo().into_any_element()
+            if fruit {
+                logo_sized(fruit_card::PHOTO).into_any_element()
+            } else {
+                logo().into_any_element()
+            }
         } else {
-            super::super::chat_row::chat_avatar(&title, photo.as_deref(), PHOTO_SIZE)
-                .into_any_element()
+            // Fruit's photo is smaller: build it at its own size so it
+            // fills its circle instead of being cropped from a larger one.
+            let size = if fruit { fruit_card::PHOTO } else { PHOTO_SIZE };
+            super::super::chat_row::chat_avatar(&title, photo.as_deref(), size).into_any_element()
         };
         let title = if hide_sender {
             SharedString::from(tr(keys::Q_MISC_QUILL))
         } else {
             title
         };
-        if crate::ui::fruit::is_on() {
+        if fruit {
             return self.render_fruit_message(title, body, picture, media, cx);
         }
         div()
@@ -369,7 +376,7 @@ impl Render for NotifyView {
             .overflow_hidden()
             .map(|root| {
                 if crate::ui::fruit::is_on() {
-                    Self::fruit_card(root, theme)
+                    Self::fruit_glass(Self::fruit_card(root, theme), cx)
                 } else {
                     root.bg(theme.background)
                         .border_1()

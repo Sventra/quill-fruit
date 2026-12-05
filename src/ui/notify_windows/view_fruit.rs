@@ -8,7 +8,7 @@ use super::*;
 /// Inside the card's edge.
 const PAD: f32 = 14.0;
 /// The chat's photo, and the app badge on its corner.
-const PHOTO: f32 = 44.0;
+pub(super) const PHOTO: f32 = 44.0;
 const BADGE: f32 = 18.0;
 /// The message's photo on the right.
 const THUMB: f32 = 40.0;
@@ -24,6 +24,15 @@ impl NotifyView {
         theme: &gpui_kit::component::theme::Theme,
     ) -> Stateful<Div> {
         root.bg(theme.popover.opacity(0.62))
+    }
+
+    /// One Fruit glass lens over the whole card (the bevel and sheen of
+    /// the liquid glass look); a single lens keeps the popup cheap.
+    pub(super) fn fruit_glass(root: Stateful<Div>, cx: &App) -> Stateful<Div> {
+        match crate::ui::glass::lens(crate::ui::glass::GlassRole::Card, cx) {
+            Some(lens) => root.backdrop_glass(Some(lens)),
+            None => root,
+        }
     }
 
     pub(super) fn render_fruit_message(
@@ -75,8 +84,8 @@ impl NotifyView {
                                     .flex_1()
                                     .min_w_0()
                                     .text_sm()
-                                    .font_semibold()
-                                    .text_color(theme.foreground)
+                                    .font_medium()
+                                    .text_color(theme.foreground.opacity(0.9))
                                     .truncate()
                                     .child(title),
                             )
@@ -84,14 +93,16 @@ impl NotifyView {
                                 div()
                                     .flex_none()
                                     .text_xs()
-                                    .text_color(theme.muted_foreground)
+                                    .text_color(theme.muted_foreground.opacity(0.8))
                                     .child(tr(keys::Q_MISC_NOTIFY_NOW)),
                             ),
                     )
                     .child(
                         div()
                             .text_sm()
-                            .text_color(theme.foreground.opacity(0.85))
+                            .mt(px(1.))
+                            .line_height(px(18.))
+                            .text_color(theme.foreground.opacity(0.68))
                             .line_clamp(2)
                             .text_ellipsis()
                             .child(body),
