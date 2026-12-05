@@ -642,7 +642,6 @@ mod windows_hook {
         COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS,
         COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
         COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET, COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED,
-        COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_STATUS_CODE,
         COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED,
         COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
         COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE, COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT,
@@ -652,12 +651,12 @@ mod windows_hook {
         ContainsFullScreenElementChangedEventHandler, NavigationCompletedEventHandler,
         NavigationStartingEventHandler, ProcessFailedEventHandler, take_pwstr,
     };
-    use windows::Win32::Foundation::{HWND, PWSTR};
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_STYLE, GetWindowLongW, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SetWindowLongW, SetWindowPos, WS_CLIPSIBLINGS,
     };
-    use windows::core::{BOOL, Interface, w};
+    use windows::core::{BOOL, Interface, PWSTR, w};
     use wry::WebViewExtWindows;
 
     fn status_message(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> &'static str {
@@ -744,10 +743,7 @@ mod windows_hook {
                         let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                         let _ = args.WebErrorStatus(&mut status);
 
-                        if ok.as_bool()
-                            || http_status >= 400
-                            || status == COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_STATUS_CODE
-                        {
+                        if ok.as_bool() || http_status >= 400 {
                             let mut uri_ptr = PWSTR::null();
                             let url = if let Some(sender) = sender
                                 && sender.Source(&mut uri_ptr).is_ok()
