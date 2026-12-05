@@ -26,7 +26,7 @@ const AI_DRIP: Drip = Drip {
 };
 
 /// Going back in is quicker than coming out.
-const BACK: Duration = Duration::from_millis(600);
+const BACK: Duration = goo::DRIP_BACK;
 
 /// Where the AI drop's motion stands.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,20 +63,6 @@ impl DripStage {
             },
             (false, Self::Gone) => (Self::Gone, None),
         }
-    }
-}
-
-/// `QUILL_DRIP_AT=<0..1>` (demo-capture builds): the drop holds at that
-/// point of its motion, so a capture can show a single frame of it.
-fn demo_drip_at() -> Option<f32> {
-    #[cfg(feature = "demo-capture")]
-    {
-        static AT: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-        *AT.get_or_init(|| std::env::var("QUILL_DRIP_AT").ok()?.trim().parse().ok())
-    }
-    #[cfg(not(feature = "demo-capture"))]
-    {
-        None
     }
 }
 
@@ -182,7 +168,7 @@ impl QuillApp {
         let cell = &self.composer_ui.ai_drip;
         let (stage, progress) = cell.get().step(wanted, Instant::now());
         cell.set(stage);
-        let progress = match demo_drip_at() {
+        let progress = match goo::demo_drip_at() {
             Some(at) => at,
             None if cx.reduce_motion() => {
                 if wanted {
@@ -206,7 +192,7 @@ impl QuillApp {
 
     /// The goo's fill: the glass capsule's look made solid (its tint over
     /// the window's background), or the plain card's surface.
-    fn goo_color(&self, cx: &App) -> Hsla {
+    pub(in crate::ui) fn goo_color(&self, cx: &App) -> Hsla {
         match self.card_glass(cx) {
             Some(lens) => cx.theme().background.blend(lens.surface),
             None => cx.theme().popover,

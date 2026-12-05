@@ -13,6 +13,7 @@ pub(in crate::ui) mod ink;
 mod motion;
 mod options;
 mod pane;
+mod reply_drop;
 mod settings_section;
 
 use super::app::QuillApp;

@@ -25,7 +25,7 @@ impl QuillApp {
     }
 
     /// Follows `state` on `presence` and asks for frames while it moves.
-    fn follow_bar<T: Clone + PartialEq>(
+    pub(in crate::ui) fn follow_bar<T: Clone + PartialEq>(
         &self,
         presence: &std::cell::RefCell<Presence<T>>,
         state: Option<T>,
@@ -81,6 +81,11 @@ impl QuillApp {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        // Fruit's capsules pull it out of the field instead
+        // (`fruit::reply_drop`).
+        if self.fruit_header_capsules() {
+            return None;
+        }
         let drawn = self.follow_bar(
             &self.frame.surfaces.reply_bar,
             self.chat_ui.reply().cloned(),

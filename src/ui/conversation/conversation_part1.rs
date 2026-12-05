@@ -463,10 +463,7 @@ impl QuillApp {
                         .when(!left.is_empty(), |this| {
                             this.child(self.fruit_attach_capsule(left, cx))
                         })
-                        .child(
-                            self.capsule_frame(middle, cx)
-                                .rounded(px(FRUIT_CAPSULE / 2.)),
-                        )
+                        .child(self.fruit_field_capsule(middle, FRUIT_CAPSULE, cx))
                         .child(
                             self.capsule_frame(
                                 div()
