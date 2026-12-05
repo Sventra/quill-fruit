@@ -319,11 +319,11 @@ impl QuillApp {
         match kind {
             FolderSlotKind::Unread => {
                 self.set_chat_list_view(ChatListFilter::Unread, self.chat_list.view.folder());
-                cx.notify();
+                self.notify_chat_list(cx);
             }
             FolderSlotKind::Archived => {
                 self.set_chat_list_view(ChatListFilter::Archived, None);
-                cx.notify();
+                self.notify_chat_list(cx);
             }
             FolderSlotKind::All => self.open_folder_tab(None, cx),
             FolderSlotKind::Folder(id) => self.open_folder_tab(Some(id), cx),
@@ -394,7 +394,7 @@ impl QuillApp {
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
-                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                    .on_scroll(cx.listener(|this, _, _, cx| this.notify_sidebar_chrome(cx)))
                     .child(self.folder_tab_bar(&slots, selected, &scroll, cx))
                     .when(fades.start, |this| {
                         this.child(folder_tabs_fade(true, fade_color))
@@ -440,6 +440,7 @@ impl QuillApp {
             })
             .collect();
         let kinds: Vec<FolderSlotKind> = slots.iter().map(|s| s.kind).collect();
+        let tab_count = kinds.len();
         let bar = TabBar::new("folder-tabs")
             .children(tabs)
             .selected_index(selected);
@@ -450,7 +451,15 @@ impl QuillApp {
             .w_full()
             .on_click(move |ix, _window, cx| {
                 if let Some(kind) = kinds.get(*ix).copied() {
-                    let _ = weak.update(cx, |this, cx| this.select_folder_slot(kind, cx));
+                    let clicked = *ix;
+                    let _ = weak.update(cx, |this, cx| {
+                        this.folders.tabs_revealed.set(Some(RevealKey {
+                            selected: clicked,
+                            tab_count,
+                            strip_width: f32::from(this.list_width()) as i32,
+                        }));
+                        this.select_folder_slot(kind, cx);
+                    });
                 }
             })
             .into_any_element()

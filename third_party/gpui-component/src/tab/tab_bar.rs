@@ -426,11 +426,14 @@ impl TabBar {
         }
 
         if let Some(to_b) = bounds.tabs.get(selected_ix) {
+            const BOUNDS_EPSILON: Pixels = px(0.5);
             let left = to_b.origin.x - first_tab_origin;
             let width = to_b.size.width;
             let (to_left, to_width, epoch, jumps) = *anim_params.read(cx);
 
-            if left != to_left || width != to_width {
+            if (left - to_left).abs() > BOUNDS_EPSILON
+                || (width - to_width).abs() > BOUNDS_EPSILON
+            {
                 // Quill: the selection did not change, only the tab's bounds
                 // did, so move the indicator without a spring (tdesktop
                 // animates only on selection change). The first measurement
@@ -695,11 +698,14 @@ impl RenderOnce for TabBar {
                         // on the next frame. Not while the bar has no width:
                         // render leaves the indicator where it was then.
                         if selected && measured.container.size.width > px(0.) {
+                            const BOUNDS_EPSILON: Pixels = px(0.5);
                             let first = measured
                                 .tabs
                                 .first()
                                 .map_or(bounds.origin.x, |tab| tab.origin.x);
-                            if (bounds.origin.x - first, bounds.size.width) != measured.placed {
+                            let delta_x = (bounds.origin.x - first - measured.placed.0).abs();
+                            let delta_w = (bounds.size.width - measured.placed.1).abs();
+                            if delta_x > BOUNDS_EPSILON || delta_w > BOUNDS_EPSILON {
                                 window.on_next_frame(move |_, cx| cx.notify(view));
                             }
                         }
