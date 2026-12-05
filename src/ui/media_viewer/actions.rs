@@ -49,7 +49,8 @@ impl QuillApp {
         let no_files = quill::state::FileMap::default();
         let files = self.session().map_or(&no_files, |s| &s.media.files);
         let roots = self.media_display_roots();
-        let path = viewer_display_path(&item, files, &roots);
+        let saves = self.session().map(|s| &s.media.folder_saves);
+        let path = viewer_display_path_or_saved(&item, files, saves, &roots);
         let Some(path) = path else {
             self.viewer.reorient.cancel();
             self.set_note(StatusNote::silent(tr(
@@ -168,10 +169,9 @@ impl QuillApp {
                 .map(PathBuf::from),
             // A file saves its own bytes, never the thumbnail (an HDR or
             // HEIC original stays as it was sent).
-            MediaViewerKind::ImageFile | MediaViewerKind::File => files
-                .get(&item.download_file_id.0)
-                .and_then(|file| file.usable_path())
-                .map(PathBuf::from),
+            MediaViewerKind::ImageFile | MediaViewerKind::File => {
+                self.document_local_path_or_prune(item.download_file_id, cx)
+            }
         };
         // B13: "Ask where to save each file" opens a save dialog instead of
         // dropping the copy into the download folder.
@@ -353,8 +353,9 @@ impl QuillApp {
         let no_files = quill::state::FileMap::default();
         let files = self.session().map_or(&no_files, |s| &s.media.files);
         let roots = self.media_display_roots();
+        let saves = self.session().map(|s| &s.media.folder_saves);
         let orientation = self.viewer.reorient.orientation();
-        let Some(path) = viewer_display_path(&item, files, &roots) else {
+        let Some(path) = viewer_display_path_or_saved(&item, files, saves, &roots) else {
             self.set_note(StatusNote::error(tr(
                 keys::Q_AV_DOWNLOAD_THE_PHOTO_FIRST_TO_2,
             )));
