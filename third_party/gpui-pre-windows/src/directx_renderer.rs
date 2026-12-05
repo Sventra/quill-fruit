@@ -831,18 +831,7 @@ impl DirectXRenderer {
             self.pipelines
                 .path_paints
                 .write(&devices.device, &devices.device_context, &paints)?;
-            let buffers = [
-                self.pipelines.path_curves.view.clone(),
-                self.pipelines.path_paints.view.clone(),
-            ];
-            unsafe {
-                devices
-                    .device_context
-                    .VSSetShaderResources(2, Some(&buffers));
-                devices
-                    .device_context
-                    .PSSetShaderResources(2, Some(&buffers));
-            }
+            // `draw_paths` binds these buffers to slots 2 and 3.
         }
 
         if !scene.underlines.is_empty() {
@@ -933,6 +922,23 @@ impl DirectXRenderer {
             return Ok(());
         }
         let devices = self.devices.as_ref().context("devices missing")?;
+        // QUILL: slots 2 and 3 are shared. The glass pass (`backdrop_glass`)
+        // and the NV12 surfaces (`yuv_surfaces`) bind their own resources
+        // there, so bind the path buffers right before each path batch.
+        let buffers = [
+            self.pipelines.path_curves.view.clone(),
+            self.pipelines.path_paints.view.clone(),
+        ];
+        // SAFETY: binding live views of the pipelines' own buffers to
+        // shader slots.
+        unsafe {
+            devices
+                .device_context
+                .VSSetShaderResources(2, Some(&buffers));
+            devices
+                .device_context
+                .PSSetShaderResources(2, Some(&buffers));
+        }
         self.pipelines.path_tile_pipeline.draw_range(
             &devices.device_context,
             self.globals
