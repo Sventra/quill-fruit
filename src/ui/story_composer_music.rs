@@ -195,13 +195,11 @@ impl QuillApp {
             music,
         ) {
             Ok(request) => {
-                self.screen.stories.composer.clear_error();
-                // Phase 9.3: the Post button stays busy until this
-                // request's outcome lands, so a second press can't post a
-                // duplicate story.
-                self.screen.stories.composer.stage = ComposerStage::Posting { request };
                 // Fresh eligibility for the next post.
                 live.driver.session.stories.post.check.clear();
+                // The composer closes; the upload goes on in the stories
+                // strip.
+                self.story_post_sent(request, cx);
             }
             Err(_) => {
                 self.stories

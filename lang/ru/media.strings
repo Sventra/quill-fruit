@@ -187,7 +187,6 @@
 "qll_media_cover" = "Обложка";
 "qll_media_create" = "Создать";
 "qll_media_create_album" = "Создать альбом";
-"qll_media_create_story" = "Создать историю";
 "qll_media_create_story_album" = "создать альбом историй";
 "qll_media_created_will_manage_this_bot" = "{name} создан! {manager} будет управлять этим ботом для вас.";
 "qll_media_creating" = "Создание…";
@@ -326,7 +325,6 @@
 "qll_media_new_poll_option" = "Новый вариант опроса";
 "qll_media_new_quiz" = "Новая викторина";
 "qll_media_new_sticker" = "Новый стикер";
-"qll_media_new_story" = "Новая история";
 "qll_media_new_story_album_name" = "Название нового альбома историй";
 "qll_media_next" = "Следующая история";
 "qll_media_no_apps_match" = "Нет приложений по запросу «{trim}».";
@@ -399,10 +397,7 @@
 "qll_media_polls_are_restricted_in_this" = "Опросы ограничены в этом чате";
 "qll_media_polls_need_a_live_connection" = "Для опросов нужно активное подключение (демо)";
 "qll_media_post_as" = "Опубликовать от имени";
-"qll_media_post_story" = "Опубликовать историю";
 "qll_media_post_to_chat_page_keep" = "Публиковать на странице чата (останется доступной после истечения)";
-"qll_media_posted_it_will_appear_in" = "✓ Опубликовано — история появится в ленте историй";
-"qll_media_posting" = "Публикация…";
 "qll_media_still_posting_story" = "История ещё публикуется. Окно останется открытым до завершения.";
 "qll_media_posting_to_profile" = "Публикация в профиль…";
 "qll_media_premium" = "Premium";
@@ -492,7 +487,6 @@
 "qll_media_select_an_option_to_see" = "Выберите вариант, чтобы увидеть проголосовавших.";
 "qll_media_send" = "Отправить";
 "qll_media_send_sticker" = "Отправить стикер {emoji}";
-"qll_media_sending" = "Отправка…";
 "qll_media_sending_checklist" = "Отправка чек-листа…";
 "qll_media_sending_poll" = "Отправка опроса…";
 "qll_media_sent_to_the_bot" = "Отправлено боту.";

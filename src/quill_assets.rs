@@ -6,6 +6,9 @@ gpui_kit::assets::icon_assets!(
     QuillIcons,
     [
         X,
+        // Add Story: the search field button, the profile tile and the
+        // story menu's Post Story.
+        CirclePlus,
         Languages,
         CircleDashed,
         RadioTower,

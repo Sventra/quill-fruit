@@ -9,3 +9,6 @@ qll_chatlist_email_address form field label; lng_action_secure_email names a Pas
 qll_money_email_address form field label; lng_action_secure_email names a Passport document kind.
 qll_people_topic_info_status a forum topic's status row; lng_proxy_box_status is the proxy connection status.
 qll_service_web_app a mini app with no title in a service message; lng_status_bot_app is the lowercase bot status line.
+qll_whats_new_retry reloads the What's New page; lng_story_upload_retry is the failed story's menu item and some languages word it as uploading again.
+qll_ops_err_try_again lowercase tail of a password error sentence; lng_story_upload_retry is a menu item for a failed story upload.
+qll_location_request_retry asks for the location again; lng_story_upload_retry is a menu item for a failed story upload.

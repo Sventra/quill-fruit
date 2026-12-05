@@ -63,39 +63,6 @@ impl QuillApp {
         true
     }
 
-    /// The "+" tile: a new story starts with picking its photo or video, as
-    /// in tdesktop; cancelling the pick leaves nothing open.
-    pub(in crate::ui) fn start_new_story(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_story_composer(window, cx);
-        if !self.stories.composer.is_open() {
-            return;
-        }
-        let asked = self.stories.composer.id;
-        let picker = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(tr(keys::ATTACH_PHOTO_OR_VIDEO).into()),
-        });
-        self.spawn_screen(cx, async move |this, cx| {
-            let picked = match picker.await {
-                Ok(Ok(Some(paths))) => paths,
-                _ => Vec::new(),
-            };
-            let _ = this.update(cx, |this, cx| {
-                if this.stories.composer.id != asked {
-                    return;
-                }
-                if picked.is_empty() {
-                    this.end_story_composer(cx);
-                } else {
-                    this.take_story_media(&picked, cx);
-                }
-            });
-        })
-        .detach();
-    }
-
     /// The editor is up and not hidden behind the send box.
     pub(in crate::ui) fn story_editor_in_front(&self) -> bool {
         self.stories

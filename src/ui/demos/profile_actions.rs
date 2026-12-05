@@ -29,6 +29,11 @@ register_demos![
         "screenshot demo — channel profile actions"
     )
     .setup(QuillApp::demo_profile_channel),
+    DemoSpec::chats(
+        "ready-profile-channel-admin",
+        "screenshot demo — channel profile actions for its owner (Add Story)"
+    )
+    .setup(QuillApp::demo_profile_channel_owner),
 ];
 
 const PROFILE_USER: i64 = 81;
@@ -114,6 +119,23 @@ impl QuillApp {
     }
 
     fn demo_profile_channel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_profile_channel_as(r#"{"@type":"chatMemberStatusMember"}"#, window, cx);
+    }
+
+    fn demo_profile_channel_owner(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_profile_channel_as(
+            r#"{"@type":"chatMemberStatusCreator","custom_title":"","is_anonymous":false,"is_member":true}"#,
+            window,
+            cx,
+        );
+    }
+
+    fn demo_profile_channel_as(
+        &mut self,
+        status: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(session) = self.demo_session.as_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group(session, &self.demo_ui.sink, &self.demo_ui.seq);
@@ -127,7 +149,7 @@ impl QuillApp {
             .into();
             jsons.extend([
                 format!(
-                    r#"{{"@type":"updateSupergroup","supergroup":{{"@type":"supergroup","id":{PROFILE_CHANNEL},"is_channel":true,"usernames":{{"@type":"usernames","active_usernames":["quillreleases"],"disabled_usernames":[],"editable_username":"quillreleases","collectible_usernames":[]}},"status":{{"@type":"chatMemberStatusMember"}},"member_count":20480}}}}"#
+                    r#"{{"@type":"updateSupergroup","supergroup":{{"@type":"supergroup","id":{PROFILE_CHANNEL},"is_channel":true,"usernames":{{"@type":"usernames","active_usernames":["quillreleases"],"disabled_usernames":[],"editable_username":"quillreleases","collectible_usernames":[]}},"status":{status},"member_count":20480}}}}"#
                 ),
                 format!(
                     r#"{{"@type":"updateSupergroupFullInfo","supergroup_id":{PROFILE_CHANNEL},"supergroup_full_info":{{"description":"New Quill versions and what changed.","member_count":20480,"linked_chat_id":{PROFILE_GROUP},"can_send_gift":true}}}}"#

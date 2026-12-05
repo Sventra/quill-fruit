@@ -74,6 +74,9 @@ impl QuillApp {
         // The composer's Post and Save presses, each answered by its own
         // request (`story_composer_stage.rs`).
         self.story_composer_upkeep(cx);
+        // Posts on their way: lost requests, finished drafts, the strip's
+        // rings (`story_upload_strip.rs`).
+        self.settle_story_uploads(cx);
         // The viewer's frame: it moves the story on and asks for the next
         // frame while something moves; a redraw that finds a held story due
         // again (the window active, a panel closed) starts the clock.

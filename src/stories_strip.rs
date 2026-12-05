@@ -21,6 +21,9 @@ pub const FULL_PHOTO: f32 = 42.0;
 pub const FULL_PHOTO_LEFT: f32 = 10.0;
 /// `dialogsStoriesFull.photoTop`.
 pub const FULL_PHOTO_TOP: f32 = 9.0;
+/// The "+" badge on the user's own avatar (`dialogsStoriesFull` badge,
+/// 18 px with a 2 px ring of the background).
+pub const ADD_BADGE: f32 = 18.0;
 /// `dialogsStoriesFull.nameTop`.
 pub const FULL_NAME_TOP: f32 = 56.0;
 /// `dialogsStoriesFull.nameStyle` font size.

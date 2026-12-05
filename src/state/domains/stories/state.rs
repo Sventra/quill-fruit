@@ -325,10 +325,11 @@ pub struct StoriesState {
     /// live — e.g. our own) and drained by the UI each render, like
     /// `pending_story_open`.
     pub tray_refresh: HashSet<i64>,
-    /// Phase 9.3: story-posting round-trip state — `canPostStory`
-    /// eligibility plus the `postStory` pending/succeeded/failed outcome
-    /// the composer renders.
+    /// Phase 9.3: the composer's `canPostStory` eligibility answers.
     pub post: StoryPostState,
+    /// Posts on their way out, which the stories strip shows
+    /// (`story_uploads`).
+    pub uploads: crate::state::StoryUploads,
     /// Phase 9.5: paginated viewers list for the story currently open in
     /// the viewer (`getStoryInteractions` pages, `Session::story_viewers`
     /// accumulates them). `None` when the panel is closed or the viewer
@@ -429,6 +430,7 @@ impl StoriesState {
             custom_emoji_stickers: HashMap::new(),
             tray_refresh: HashSet::new(),
             post: StoryPostState::default(),
+            uploads: Default::default(),
             viewers: None,
             insights: StoryInsightsSet::default(),
             search: None,

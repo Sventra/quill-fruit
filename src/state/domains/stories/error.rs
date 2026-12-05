@@ -27,10 +27,14 @@ impl Session {
             }
             Some(RequestPurpose::PostStory) => {
                 if let Some(request) = pending.map(|p| p.id) {
-                    self.stories.post.outcomes.record(StoryPostOutcome::Failed {
-                        request,
-                        message: format!("Posting failed: {}", error_reason(err)),
-                    });
+                    self.stories
+                        .uploads
+                        .refused(request, format!("Posting failed: {}", error_reason(err)));
+                }
+            }
+            Some(RequestPurpose::DeleteStory) => {
+                if let Some(request) = pending.map(|p| p.id) {
+                    self.stories.uploads.stop_answered(request, false);
                 }
             }
             Some(RequestPurpose::CheckCanPostStory) => {

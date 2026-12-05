@@ -346,6 +346,9 @@ pub(crate) struct StoryUi {
     /// inputs.
     pub(super) composer_link: Entity<TextareaState>,
     pub(super) composer_reaction: Entity<TextareaState>,
+    /// The drafts, the posting boxes and the strip's upload rings
+    /// (`story_posting.rs`).
+    pub(super) posting: super::story_posting::StoryPosting,
     /// The story editor over the composer, while a photo is being edited
     /// (`story_editor`); its layer's focus, and the field its text tool
     /// types into.
@@ -566,6 +569,7 @@ impl StoryUi {
             composer_user_search: story_composer_user_search,
             composer_link: story_composer_link,
             composer_reaction: story_composer_reaction,
+            posting: Default::default(),
             editor: None,
             editor_focus: cx.focus_handle(),
             editor_text: story_editor_text,

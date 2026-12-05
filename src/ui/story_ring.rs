@@ -6,6 +6,7 @@
 use super::chat_theme::accent_strong;
 use gpui_kit::*;
 use quill::story_ring::{READ_WIDTH, RingArc, StoryRing, UNREAD_WIDTH, arcs};
+use quill::story_upload_ring::{RingFrame, RingInk};
 
 /// Unread arcs: the accent, lighter towards the top right
 /// (`Ui::UnreadStoryOutlineGradient` runs top-right to bottom-left).
@@ -91,6 +92,56 @@ pub(super) fn with_story_ring(
             )
             // The stroke straddles the photo's edge, so the canvas has a
             // little room on every side.
+            .absolute()
+            .top(px(-PAD))
+            .left(px(-PAD))
+            .size(px(size + 2. * PAD)),
+        )
+        .into_any_element()
+}
+
+/// [`with_story_ring`] for a post on its way: the upload arc (or the red
+/// ring of a failed post, in `attention`) instead of the story segments.
+pub(super) fn with_upload_ring(
+    inner: impl FnOnce(f32) -> AnyElement,
+    frame: RingFrame,
+    size: f32,
+    attention: Hsla,
+) -> AnyElement {
+    let avatar = StoryRing::avatar_size(size);
+    let arc = RingArc {
+        start: frame.start,
+        sweep: frame.sweep.clamp(0., 360.),
+        unread: true,
+    };
+    div()
+        .relative()
+        .flex_none()
+        .size(px(size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(inner(avatar))
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let mut path = PathBuilder::stroke(px(UNREAD_WIDTH));
+                    path.add_polygon(
+                        &arc_points(bounds.center(), size / 2., &arc),
+                        arc.sweep >= 360.,
+                    );
+                    let Ok(path) = path.build() else {
+                        return;
+                    };
+                    let fill = if frame.ink == RingInk::Attention {
+                        attention.opacity(frame.opacity).into()
+                    } else {
+                        unread_fill().opacity(frame.opacity)
+                    };
+                    window.paint_path(path, fill);
+                },
+            )
             .absolute()
             .top(px(-PAD))
             .left(px(-PAD))

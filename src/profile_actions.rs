@@ -40,6 +40,8 @@ pub enum ProfileTile {
     Message,
     Join,
     Mute,
+    /// A channel the user may post stories to (tdesktop `canAddStory`).
+    AddStory,
     Call,
     Discuss,
     Manage,
@@ -77,6 +79,8 @@ pub struct TileFacts {
     pub owner_or_admin: bool,
     /// The More menu has entries.
     pub has_menu: bool,
+    /// A joined broadcast channel the user may post stories to.
+    pub can_add_story: bool,
 }
 
 pub fn profile_tiles(facts: &TileFacts) -> Vec<ProfileTile> {
@@ -92,6 +96,9 @@ pub fn profile_tiles(facts: &TileFacts) -> Vec<ProfileTile> {
     }
     if facts.has_chat {
         out.push(Mute);
+    }
+    if kind == ProfilePeerKind::Channel && facts.joined && facts.can_add_story {
+        out.push(AddStory);
     }
     let rest = [
         (kind.is_user() && facts.can_call, Call),

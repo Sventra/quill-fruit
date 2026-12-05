@@ -739,7 +739,7 @@ fn sticker_set_emojis_stay_with_their_stickers() {
 #[test]
 fn a_file_being_sent_keeps_the_local_state_it_was_in() {
     let partial = LocalFileState::from_parts("/tmp/p.bin", true, false, false, 7);
-    let sending = partial.clone().into_uploading();
+    let sending = partial.clone().into_uploading(0);
     assert!(sending.is_uploading());
     assert_eq!(sending.path(), "/tmp/p.bin");
     assert_eq!(sending.downloaded_size(), 7);
@@ -747,10 +747,10 @@ fn a_file_being_sent_keeps_the_local_state_it_was_in() {
     assert!(!sending.is_downloading_completed());
     assert!(sending.is_idle_incomplete());
 
-    let done = LocalFileState::from_parts("/tmp/c.bin", false, false, true, 9).into_uploading();
+    let done = LocalFileState::from_parts("/tmp/c.bin", false, false, true, 9).into_uploading(0);
     assert!(done.is_uploading() && done.is_downloading_completed());
     assert_eq!(
-        done.clone().into_uploading(),
+        done.clone().into_uploading(0),
         done,
         "sending twice is sending"
     );
@@ -768,4 +768,24 @@ fn a_thumbnail_is_a_still_a_clip_or_nothing() {
     assert_eq!((clip.still(), clip.clip()), (None, Some(FileId(6))));
     assert_eq!(clip.file_id(), Some(FileId(6)));
     assert_eq!(Thumb::None.size(), (0, 0));
+}
+
+#[test]
+fn a_file_being_sent_reports_how_much_the_server_has() {
+    let file = parse_file(Some(&serde_json::json!({
+        "id": 4, "size": 200, "expected_size": 200,
+        "local": {"path": "/tmp/s.jpg", "can_be_downloaded": false, "is_downloading_active": false,
+                  "is_downloading_completed": true, "downloaded_size": 200},
+        "remote": {"is_uploading_active": true, "uploaded_size": 50}
+    })))
+    .unwrap();
+    assert_eq!(file.upload_progress(), Some(0.25));
+    assert_eq!(file.usable_path(), Some("/tmp/s.jpg"));
+    let sent = parse_file(Some(&serde_json::json!({
+        "id": 4, "size": 200, "expected_size": 200,
+        "local": {"path": "/tmp/s.jpg", "is_downloading_completed": true, "downloaded_size": 200},
+        "remote": {"is_uploading_active": false, "uploaded_size": 200}
+    })))
+    .unwrap();
+    assert_eq!(sent.upload_progress(), None);
 }

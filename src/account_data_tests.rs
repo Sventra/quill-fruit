@@ -85,6 +85,16 @@ fn fill(root: &Path, key: &AccountKey) {
     )
     .unwrap();
     std::fs::write(paths.root.join("launch-lines.bin"), b"QLL1").unwrap();
+    let drafts = crate::story_drafts::folder_in(&paths.root);
+    std::fs::create_dir_all(&drafts).unwrap();
+    std::fs::write(drafts.join("1_1.jpg"), b"jpg").unwrap();
+    crate::story_privacy::save(
+        &paths.root,
+        &crate::story_privacy::SavedPrivacy {
+            privacy: crate::story_privacy::SavedLevel::SelectedUsers,
+            user_ids: vec![5],
+        },
+    );
     std::fs::create_dir_all(webview_dir(root, account).join("bot-77")).unwrap();
     std::fs::create_dir_all(widget_dir(root, account)).unwrap();
 }
@@ -123,6 +133,12 @@ fn left_behind(root: &Path, key: &AccountKey) -> Vec<&'static str> {
     if paths.root.join("launch-lines.bin").exists() {
         left.push("launch lines");
     }
+    if crate::story_drafts::folder_in(&paths.root).exists() {
+        left.push("story drafts");
+    }
+    if crate::story_privacy::saved(&paths.root) {
+        left.push("story privacy");
+    }
     if webview_dir(root, account).exists() {
         left.push("mini app storage");
     }
@@ -142,13 +158,13 @@ fn forgetting_an_account_drops_all_it_left_and_nothing_else() {
     let kept = AccountKey::new("account-932").unwrap();
     fill(&root, &gone);
     fill(&root, &kept);
-    assert_eq!(left_behind(&root, &gone).len(), 10, "the test filled all");
+    assert_eq!(left_behind(&root, &gone).len(), 12, "the test filled all");
     forget(&root, &gone);
     crate::settings::flush_deferred_writes();
     assert_eq!(left_behind(&root, &gone), Vec::<&str>::new());
     assert_eq!(
         left_behind(&root, &kept).len(),
-        10,
+        12,
         "another account's stay"
     );
     forget(&root, &kept);
@@ -211,7 +227,7 @@ fn a_new_user_in_a_reused_slot_inherits_nothing() {
         !claim_as(&root, &key, 100).dropped,
         "the same user again keeps it"
     );
-    assert_eq!(left_behind(&root, &key).len(), 10);
+    assert_eq!(left_behind(&root, &key).len(), 12);
     assert!(claim_as(&root, &key, 200).dropped, "another user");
     crate::settings::flush_deferred_writes();
     assert_eq!(left_behind(&root, &key), Vec::<&str>::new());
@@ -314,6 +330,8 @@ const DROPPED: &[&str] = &[
     "paid_trust.json",
     "launch-lines.bin",
     "store-salt.key",
+    "story_drafts.json",
+    "story_privacy.json",
 ];
 
 /// Every other file name production code reads or writes, and why a
@@ -502,7 +520,7 @@ fn a_resumed_session_without_an_owner_file_keeps_its_data() {
     let claimed = claim(&root, &key, 100, SignInOrigin::Resumed);
     assert!(!claimed.dropped);
     assert!(claimed.owner_error.is_none());
-    assert_eq!(left_behind(&root, &key).len(), 10, "nothing was dropped");
+    assert_eq!(left_behind(&root, &key).len(), 12, "nothing was dropped");
     assert!(owner.exists(), "the owner is written");
     assert!(!claim_as(&root, &key, 100).dropped, "now known");
     forget(&root, &key);

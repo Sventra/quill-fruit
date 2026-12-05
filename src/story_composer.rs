@@ -215,8 +215,6 @@ pub enum ComposerStage {
         request: crate::ids::RequestId,
         target: crate::ids::ChatId,
     },
-    /// `postStory` is out or uploading; leaves with its outcome.
-    Posting { request: crate::ids::RequestId },
     /// The eligibility check passed and the music is being mixed into
     /// the story's media for `target` (ffmpeg, off the UI thread); the
     /// mixed files post. Closing the composer drops the work.
@@ -226,9 +224,6 @@ pub enum ComposerStage {
     },
     /// `editStory` is out; leaves with its answer.
     Saving { request: crate::ids::RequestId },
-    /// The story was posted: the composer says so and Post stays off, so
-    /// the same media is not posted twice.
-    Posted,
     /// Nothing is out and the last press (or a pick) failed or was refused:
     /// the composer shows the line and Post is live. Cleared on the next
     /// edit.
@@ -244,10 +239,7 @@ impl ComposerStage {
     /// A request of this press is out and only its answer can report it:
     /// the composer stays open until then.
     pub fn in_flight(&self) -> bool {
-        matches!(
-            self,
-            Self::Checking { .. } | Self::Posting { .. } | Self::Saving { .. }
-        )
+        matches!(self, Self::Checking { .. } | Self::Saving { .. })
     }
 }
 
