@@ -77,6 +77,8 @@ src/video/mod.rs::probe_with_ffprobe | - | ffprobe on a video file: no device, n
 src/video/mod.rs::write_video_note_thumbnail | - | a recorded round video's thumbnail: no device, no window
 src/video_edit.rs::probe_source | - | ffprobe on a video being edited: no device, no window
 src/video_edit.rs::run_h264 | - | encodes an edited video: no device, no window
+src/story_music.rs::probe_story_music | - | ffprobe on music picked for a story: no device, no window
+src/story_music.rs::mix_story_music | - | mixes music into a story being posted: no device, no window
 src/video_encoder.rs::encoders_of | - | lists ffmpeg's encoders: no device, no window
 src/video_encoder.rs::quiet_command_for | - | builds an ffmpeg command for the conversions above
 src/media_tools.rs::command | - | builds an ffmpeg or ffprobe command for the conversions above

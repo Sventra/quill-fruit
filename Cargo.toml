@@ -338,17 +338,6 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
-# Local optimized builds to try the app: release speed for the person
-# running it, without the shipping profile's whole-program LTO and single
-# codegen unit, which make the top crate's rebuild take ~20 minutes.
-# `cargo build --profile local-release --features ui`; output in
-# target/local-release. Packages and CI keep `release`.
-[profile.local-release]
-inherits = "release"
-lto = false
-codegen-units = 64
-incremental = true
-
 [profile.debugging]
 inherits = "dev"
 debug = true

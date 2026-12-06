@@ -7,7 +7,7 @@ use super::app::QuillApp;
 use gpui_kit::Context;
 use quill::ids::RequestId;
 use quill::lang::{keys, tr};
-use quill::state::{StoryManageOutcome, StoryPostOutcome};
+use quill::state::StoryManageOutcome;
 use quill::story_composer::ComposerStage;
 
 impl QuillApp {
@@ -46,10 +46,10 @@ impl QuillApp {
     /// answered. main-only: the story composer is the main window's overlay.
     pub(super) fn story_composer_upkeep(&mut self, cx: &mut Context<Self>) {
         match self.stories.composer.stage.clone() {
-            ComposerStage::Closed
-            | ComposerStage::Editing
-            | ComposerStage::Posted
-            | ComposerStage::Failed(_) => {}
+            ComposerStage::Closed | ComposerStage::Editing | ComposerStage::Failed(_) => {}
+            // The mix's own task moves the stage on when it lands
+            // (`story_composer_music.rs`); closing the composer drops it.
+            ComposerStage::Mixing { .. } => {}
             // Phase 9.3: the composer sent `canPostStory` — once its own
             // answer lands, either post (eligible) or surface the reason.
             ComposerStage::Checking { request, target } => {
@@ -68,35 +68,6 @@ impl QuillApp {
                         .composer
                         .set_error(tr(keys::Q_MEDIA_COULD_NOT_CHECK_POSTING_ELIGIBILITY));
                     cx.notify();
-                }
-            }
-            // Phase 9.3: `postStory` was sent — its outcome ends the stage:
-            // a posted story says so, a failed one shows why.
-            ComposerStage::Posting { request } => {
-                let outcome = self
-                    .session()
-                    .and_then(|s| s.stories.post.outcomes.get(request).cloned());
-                match outcome {
-                    Some(StoryPostOutcome::Succeeded { .. }) => {
-                        self.stories.composer.stage = ComposerStage::Posted;
-                        cx.notify();
-                    }
-                    Some(StoryPostOutcome::Failed { message, .. }) => {
-                        self.stories.composer.stage = ComposerStage::Editing;
-                        self.stories.composer.set_error(message);
-                        cx.notify();
-                    }
-                    Some(StoryPostOutcome::Posting { .. }) => {}
-                    // No outcome and the call is gone: it was lost, so the
-                    // composer is back with a way to post again.
-                    None if !self.story_request_pending(request) => {
-                        self.stories.composer.stage = ComposerStage::Editing;
-                        self.stories
-                            .composer
-                            .set_error(tr(keys::Q_MEDIA_COULD_NOT_SEND_THE_POST));
-                        cx.notify();
-                    }
-                    None => {}
                 }
             }
             // Phase 9.5: `editStory` was sent — its own answer closes the

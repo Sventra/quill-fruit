@@ -187,6 +187,8 @@ pub struct StoryViewerItem {
     /// Phase 9.8: clickable areas (`storyArea`, `schema/td_api.tl:6566`),
     /// positioned as media-size fractions; the UI hit-tests them.
     pub areas: Vec<StoryAreaView>,
+    /// The story's music (`story.music`), shown as the music disc.
+    pub music: Option<crate::telegram::envelope::AudioContent>,
 }
 
 impl StoryViewerItem {
@@ -452,6 +454,7 @@ fn story_viewer_item(chat_id: ChatId, story: &ParsedStory) -> Option<StoryViewer
                 caption_entities: story.caption_entities.clone(),
                 duration_label: None,
                 areas: story.areas.clone(),
+                music: story.music.clone(),
             }
         }
         StoryContentView::Video {
@@ -474,6 +477,7 @@ fn story_viewer_item(chat_id: ChatId, story: &ParsedStory) -> Option<StoryViewer
                 caption_entities: story.caption_entities.clone(),
                 duration_label: Some(format_voice_duration(*duration_secs)),
                 areas: story.areas.clone(),
+                music: story.music.clone(),
             }
         }
         StoryContentView::Live {
@@ -492,6 +496,7 @@ fn story_viewer_item(chat_id: ChatId, story: &ParsedStory) -> Option<StoryViewer
             caption_entities: story.caption_entities.clone(),
             duration_label: None,
             areas: story.areas.clone(),
+            music: story.music.clone(),
         },
         StoryContentView::Unsupported => StoryViewerItem {
             chat_id,
@@ -503,6 +508,7 @@ fn story_viewer_item(chat_id: ChatId, story: &ParsedStory) -> Option<StoryViewer
             caption_entities: story.caption_entities.clone(),
             duration_label: None,
             areas: story.areas.clone(),
+            music: story.music.clone(),
         },
     };
     Some(item)
@@ -564,6 +570,7 @@ mod tests {
             can_toggle_is_posted_to_chat_page: false,
             can_get_statistics: false,
             areas: Vec::new(),
+            music: None,
         }
     }
 
@@ -606,6 +613,7 @@ mod tests {
             can_toggle_is_posted_to_chat_page: false,
             can_get_statistics: false,
             areas: Vec::new(),
+            music: None,
         }
     }
 
@@ -672,6 +680,7 @@ mod tests {
             caption_entities: Vec::new(),
             duration_label: None,
             areas: Vec::new(),
+            music: None,
         }
     }
 

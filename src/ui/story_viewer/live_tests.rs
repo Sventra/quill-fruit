@@ -111,6 +111,7 @@ fn only_a_live_item_with_a_call_is_joined() {
         caption_entities: Vec::new(),
         duration_label: None,
         areas: Vec::new(),
+        music: None,
     };
     assert_eq!(live_item(Some(&item)), Some((ChatId(7), 6)));
     item.kind = StoryViewerKind::Photo;

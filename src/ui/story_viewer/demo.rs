@@ -5,7 +5,7 @@
 //! toast, and `QUILL_DEMO_STORY=card` opens Leo's story the way a story
 //! card in a message does: alone, with no neighbours. `composer` opens the
 //! story composer instead, and `composer-picked` opens it with a photo
-//! already picked. `stealth` opens the Stealth Mode box over the story for
+//! already picked (`composer-music`: and a track). `stealth` opens the Stealth Mode box over the story for
 //! a Premium account, `stealth-free` for a free one, `stealth-cooldown`
 //! while it cools down, and `stealth-on` shows the toast that stealth
 //! mode is already on. `stealth-tile-menu` opens Leo's story tile menu
@@ -116,11 +116,21 @@ impl QuillApp {
                 self.open_story_viewer(ChatId(LEO), 3, StoryOpenScope::Tray, cx);
                 self.setup_story_stealth(None, cx);
             }
-            "composer" | "composer-picked" => {
+            "composer" | "composer-picked" | "composer-music" => {
                 self.open_story_composer(window, cx);
-                if variant == "composer-picked" {
+                if variant != "composer" {
                     let photo = demo_media_allowlist().join("showcase").join("p3.jpg");
                     self.take_story_media(&[photo], cx);
+                }
+                if variant == "composer-music" {
+                    self.stories.composer.music = quill::story_music::StoryMusicSlot::Picked(
+                        quill::story_music::StoryMusicPick {
+                            path: "night-drive.mp3".into(),
+                            title: "Night Drive".into(),
+                            performer: "The Midnight Owls".into(),
+                            duration_secs: 214.0,
+                        },
+                    );
                 }
             }
             _ => self.open_story_viewer(ChatId(LEO), 3, StoryOpenScope::Tray, cx),

@@ -54,6 +54,7 @@ impl QuillApp {
         if let Some(session) = self.demo_session.as_mut() {
             session.stories.post = StoryPostState::default();
         }
+        self.note_story_composer_opened(None, cx);
         cx.notify();
     }
 
@@ -91,6 +92,7 @@ impl QuillApp {
         self.stories
             .composer_reaction
             .update(cx, |input, cx| input.set_value(&reactions, window, cx));
+        self.note_story_composer_opened(None, cx);
         cx.notify();
     }
 
@@ -126,6 +128,7 @@ impl QuillApp {
         if let Some(session) = self.demo_session.as_mut() {
             session.stories.post = StoryPostState::default();
         }
+        self.note_story_composer_opened(None, cx);
         cx.notify();
     }
 
@@ -143,11 +146,20 @@ impl QuillApp {
 
     /// Phase 9.3: close the story composer (Escape / backdrop / Close). A
     /// press that is out keeps it open: closing would drop the request that
-    /// reports a failed post or edit (`story_composer_upkeep`).
+    /// reports a failed edit or check (`story_composer_upkeep`). A composer
+    /// with changes asks first (`story_posting.rs`).
     pub(super) fn close_story_composer(&mut self, cx: &mut Context<Self>) {
         // Not silent: the status line says what it waits on, and the press
         // says why the box stays.
         if self.story_composer_still_out(cx) {
+            return;
+        }
+        // Over the story editor, the send box goes back to the edit.
+        if self.stories.editor.is_some() {
+            self.story_editor_back(cx);
+            return;
+        }
+        if self.story_composer_asks_to_close(cx) {
             return;
         }
         self.end_story_composer(cx);
@@ -156,7 +168,9 @@ impl QuillApp {
     /// The composer is done (a saved edit) or its screen goes: closes it
     /// whatever stage it was in.
     pub(super) fn end_story_composer(&mut self, cx: &mut Context<Self>) {
+        self.stories.editor = None;
         self.stories.composer.close();
+        self.forget_story_composer_opening();
         cx.notify();
     }
 
@@ -206,7 +220,6 @@ impl QuillApp {
         if let Some(live) = self.live.as_mut() {
             self.screen.stories.composer.clear_error();
             live.driver.session.stories.post.check.clear();
-            live.driver.session.stories.post.outcomes.clear();
             // The stage is entered only once the check went out, with its
             // request: a failed send leaves the composer as it was.
             match live.driver.check_can_post_story(target) {
@@ -229,7 +242,7 @@ impl QuillApp {
     }
 
     /// The link area URL and the suggested-reaction emoji as typed.
-    fn story_area_text(&self, cx: &App) -> (String, String) {
+    pub(super) fn story_area_text(&self, cx: &App) -> (String, String) {
         (
             self.stories
                 .composer_link
@@ -316,7 +329,7 @@ impl QuillApp {
             Ok(result) => {
                 // The inputs stay live while the check runs: what they hold
                 // now is what is checked and posted.
-                let (link_url, reactions) = self.story_area_text(cx);
+                let (link_url, _) = self.story_area_text(cx);
                 if !result.can_post() {
                     self.stories.composer.set_error(result.user_message());
                     if let Some(kind) = result.premium_limit() {
@@ -331,59 +344,7 @@ impl QuillApp {
                 } else {
                     // Phase 9.5: `target` is the chat the check was asked for,
                     // so the post goes where the eligibility was computed.
-                    let from_story = self.stories.composer.repost_source();
-                    let media = self.stories.composer.media.clone();
-                    if let (Some(live), Some(media)) = (self.live.as_mut(), media) {
-                        let caption = self
-                            .screen
-                            .stories
-                            .composer_caption
-                            .read(cx)
-                            .value()
-                            .to_string();
-                        let privacy = self.screen.stories.composer.privacy;
-                        let user_ids = self.screen.stories.composer.selected_user_ids.clone();
-                        // Phase 9.4: areas are read from the inputs as typed, so
-                        // what lands in the `postStory` JSON is what the UI shows.
-                        let areas = StoryComposer::areas_json(&link_url, &reactions);
-                        let active_period = self.screen.stories.composer.expiry.seconds();
-                        let is_posted_to_chat_page = self.screen.stories.composer.post_to_chat_page;
-                        let protect_content = self.screen.stories.composer.protect_content;
-                        match live.driver.post_story(
-                            target,
-                            media.kind,
-                            &media.path,
-                            &caption,
-                            privacy,
-                            &user_ids,
-                            areas,
-                            active_period,
-                            from_story,
-                            is_posted_to_chat_page,
-                            protect_content,
-                        ) {
-                            Ok(request) => {
-                                self.screen.stories.composer.clear_error();
-                                // Phase 9.3: request sent, answer not yet landed —
-                                // the Post button stays disabled (busy) until the
-                                // outcome of this request lands, so a second press
-                                // can't post a duplicate story.
-                                self.screen.stories.composer.stage =
-                                    ComposerStage::Posting { request };
-                                // Fresh eligibility for the next post.
-                                live.driver.session.stories.post.check.clear();
-                            }
-                            Err(_) => {
-                                self.stories
-                                    .composer
-                                    .set_error(tr(keys::Q_MEDIA_COULD_NOT_SEND_THE_POST));
-                            }
-                        }
-                    } else if self.live.is_none() {
-                        self.stories
-                            .composer
-                            .set_error(tr(keys::Q_MEDIA_DEMO_POSTING_RUNS_WITH_LIVE));
-                    }
+                    self.post_story_after_check(target, cx);
                 }
             }
         }
@@ -434,6 +395,17 @@ impl QuillApp {
         paths: &[std::path::PathBuf],
         cx: &mut Context<Self>,
     ) {
+        // A photo for a new story or a repost opens the editor on it
+        // (tdesktop opens every picked story photo in its editor).
+        if !self.stories.composer.is_edit()
+            && self.stories.composer.repost_source().is_none()
+            && self.stories.editor.is_none()
+            && paths
+                .iter()
+                .any(|path| self.open_story_editor(path.clone(), cx))
+        {
+            return;
+        }
         let composer = &mut self.stories.composer;
         if !paths.iter().any(|path| composer.pick_media(path)) {
             composer.set_error(tr(keys::Q_MEDIA_ONLY_PHOTOS_AND_VIDEOS_STORIES));
@@ -454,17 +426,7 @@ impl QuillApp {
         match &composer.stage {
             ComposerStage::Saving { .. } => Some(tr(keys::Q_MEDIA_SAVING).into()),
             ComposerStage::Checking { .. } => Some(tr(keys::Q_MEDIA_CHECKING_ELIGIBILITY).into()),
-            ComposerStage::Posting { request } => {
-                let uploading = self
-                    .session()
-                    .is_some_and(|s| s.stories.post.outcomes.get(*request).is_some());
-                Some(if uploading {
-                    tr(keys::Q_MEDIA_POSTING).into()
-                } else {
-                    tr(keys::Q_MEDIA_SENDING).into()
-                })
-            }
-            ComposerStage::Posted => Some(tr(keys::Q_MEDIA_POSTED_IT_WILL_APPEAR_IN).into()),
+            ComposerStage::Mixing { .. } => Some(tr(keys::STORY_PREPARING_VIDEO).into()),
             // A "Post as" list that failed to load says so under the
             // picker (`post_as`), not here.
             ComposerStage::Closed | ComposerStage::Editing | ComposerStage::Failed(_) => None,
@@ -497,7 +459,7 @@ impl QuillApp {
         } else if is_repost {
             tr(keys::Q_MEDIA_REPOST_STORY)
         } else {
-            tr(keys::Q_MEDIA_NEW_STORY)
+            tr(keys::STORY_POST_TITLE)
         };
 
         let hint = |text: &'static str, color: Rgba| {
@@ -846,6 +808,7 @@ impl QuillApp {
                                 .flex_col()
                                 .gap_1()
                                 .child(media_row)
+                                .children(self.story_music_row(cx))
                                 .child(
                                     div()
                                         .text_xs()
@@ -942,7 +905,7 @@ impl QuillApp {
                         } else if is_repost {
                             tr(keys::Q_MEDIA_REPOST_STORY)
                         } else {
-                            tr(keys::Q_MEDIA_POST_STORY)
+                            tr(keys::STORY_POST_BUTTON)
                         })
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, _, cx| {

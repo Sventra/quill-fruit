@@ -1,11 +1,12 @@
 //! Connect driver: stories.
 use super::*;
 use crate::ids::{ChatId, RequestId};
-use crate::state::RequestPurpose;
 use crate::state::{ActiveGroupCall, LiveStoryJoinIntent};
+use crate::state::{RequestPurpose, UploadId, UploadStage};
 use crate::story_composer::{StoryMediaKind, StoryPrivacy};
 use crate::story_page::story_page_op_label;
 use crate::telegram::envelope::{StoryContentView, StoryListView};
+use crate::telegram::requests::StoryMusicInput;
 use crate::telegram::requests::{
     activate_story_stealth_mode as activate_story_stealth_mode_request,
     can_post_story as can_post_story_request, close_story, delete_story,
@@ -30,6 +31,7 @@ use crate::telegram::requests_story::{
 use std::time::Instant;
 
 mod albums;
+mod music;
 mod posting;
 mod reply_media;
 

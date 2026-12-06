@@ -29,6 +29,7 @@ mod menu_origin;
 mod messages;
 mod payments;
 mod platform;
+mod post_summary;
 mod privacy_media;
 mod profile_actions;
 pub(crate) mod profile_cover;

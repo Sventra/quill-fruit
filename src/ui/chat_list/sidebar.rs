@@ -154,6 +154,7 @@ impl QuillApp {
             None
         } else {
             self.story_compact_stack(cx)
+                .or_else(|| self.add_story_search_button(cx))
         };
         let mut story_stack = Some(story_stack);
         if search_first && let Some(stack) = story_stack.take() {

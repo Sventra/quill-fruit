@@ -6,6 +6,9 @@ gpui_kit::assets::icon_assets!(
     QuillIcons,
     [
         X,
+        // Add Story: the search field button, the profile tile and the
+        // story menu's Post Story.
+        CirclePlus,
         Languages,
         CircleDashed,
         RadioTower,
@@ -181,7 +184,20 @@ gpui_kit::assets::icon_assets!(
         AppWindow,
         // Inline keyboard buy buttons (`ui::message_payments::corner_icon`).
         CreditCard,
-        MessageCirclePlus
+        MessageCirclePlus,
+        // The story editor's tools.
+        Shapes,
+        Highlighter,
+        Droplet,
+        MoveUpRight,
+        Type,
+        Pen,
+        Brush,
+        TextAlignStart,
+        TextAlignCenter,
+        TextAlignEnd,
+        Circle,
+        RectangleHorizontal
     ]
 );
 

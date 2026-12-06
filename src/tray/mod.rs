@@ -621,9 +621,8 @@ impl Tray {
         let builder = tray_icon::TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("Quill");
-        // Windows: a left click opens the menu only once a double click
-        // can no longer follow (`left_click_menu_due`); a double click
-        // opens Quill. The menu's own loop would swallow the second click.
+        // Windows, as in Telegram Desktop: a left click (or a double click)
+        // brings Quill up and a right click opens the menu.
         #[cfg(windows)]
         let builder = builder.with_menu_on_left_click(false);
         // Templated icons exist on macOS only.
@@ -640,7 +639,12 @@ impl Tray {
             },
         )));
         #[cfg(windows)]
-        tray_icon::TrayIconEvent::set_event_handler(Some(left_clicks));
+        tray_icon::TrayIconEvent::set_event_handler(Some(|event: tray_icon::TrayIconEvent| {
+            if icon_click_opens(&event) {
+                crate::locks::lock_or_recover(&MENU_CLICKS).push("quill-tray-open".to_owned());
+                crate::wake::CHROME.poke();
+            }
+        }));
         Some(Self {
             icon: tray,
             notifications_item,
@@ -757,6 +761,21 @@ thread_local! {
         std::cell::RefCell::new(crate::tray_sni::TrayState::new());
 }
 
+/// Whether a click on the tray icon brings Quill up (Windows): a left
+/// button-up, as in Telegram Desktop. A double click raises it twice,
+/// which is harmless: `TrayAction::Open` only raises, never toggles.
+#[cfg(all(feature = "ui", not(target_os = "linux"), any(windows, test)))]
+fn icon_click_opens(event: &tray_icon::TrayIconEvent) -> bool {
+    matches!(
+        event,
+        tray_icon::TrayIconEvent::Click {
+            button: tray_icon::MouseButton::Left,
+            button_state: tray_icon::MouseButtonState::Up,
+            ..
+        }
+    )
+}
+
 /// Sync the system tray icon with the unread count of every account (the
 /// one on screen plus the background ones, like tdesktop's
 /// `Domain::unreadBadge`). Called from a 1s timer in `main.rs` on the UI
@@ -866,13 +885,6 @@ pub fn tray_available() -> bool {
 pub fn tray_available() -> bool {
     TRAY.with(|cell| cell.try_borrow().is_ok_and(|state| state.available()))
 }
-
-#[cfg(feature = "ui")]
-mod left_click;
-#[cfg(all(feature = "ui", windows))]
-use left_click::left_clicks;
-#[cfg(feature = "ui")]
-pub use left_click::open_due_tray_menu;
 
 /// Ids of the tray menu items clicked since the last drain (the menu
 /// event handler runs wherever the OS delivers the click).

@@ -456,10 +456,19 @@ fn message_corner_actions(
         !message.pending() && message.id.0 > 0,
         session.map_or(message.can_react(), |s| s.can_react_to(message)),
     );
-    if !reply && !react && fast_share.is_none() {
-        return (more, px(quill::corner_buttons::span(false, false, false)));
+    let summary = crate::ui::summary_ui::offers_summary(message, session);
+    if !reply && !react && fast_share.is_none() && !summary {
+        return (
+            more,
+            px(quill::corner_buttons::span(false, false, false, false)),
+        );
     }
     let mut row = div().flex().items_center().gap_1();
+    if summary {
+        row = row.child(crate::ui::summary_ui::summary_button(
+            chat_id, message_id, session, cx,
+        ));
+    }
     if let Some(what) = fast_share {
         row = row.child(fast_share::button(
             chat_id,
@@ -500,7 +509,7 @@ fn message_corner_actions(
             cx,
         ));
     }
-    let span = quill::corner_buttons::span(fast_share.is_some(), reply, react);
+    let span = quill::corner_buttons::span(summary, fast_share.is_some(), reply, react);
     (row.child(more).into_any_element(), px(span))
 }
 

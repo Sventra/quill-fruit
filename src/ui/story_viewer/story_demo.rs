@@ -24,6 +24,8 @@ const ORIGIN: i32 = 71;
 pub(super) const GONE_ORIGIN: i32 = 70;
 pub(super) const STORIES: [i32; 3] = [ORIGIN, 72, 73];
 const PHOTO_FILE: i32 = 4471;
+const COVER_FILE: i32 = 4472;
+const TRACK_FILE: i32 = 4473;
 
 register_demos![
     DemoSpec::chats(
@@ -36,6 +38,11 @@ register_demos![
         "screenshot demo — the photo stories, the third reposting a story known to be gone"
     )
     .setup(QuillApp::demo_story_repost_gone),
+    DemoSpec::chats(
+        "ready-story-music",
+        "screenshot demo — a photo story with music: the album-cover disc at the media's corner"
+    )
+    .setup(QuillApp::demo_story_music),
 ];
 
 impl QuillApp {
@@ -49,6 +56,24 @@ impl QuillApp {
     }
 
     pub(super) fn demo_story_photo(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_stories(None, cx);
+    }
+
+    /// As `ready-story-photo`, the first story carrying a track with an
+    /// album cover.
+    fn demo_story_music(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let cover = demo_media_allowlist().join("showcase/cover1.png");
+        let cover = demo_file_json(COVER_FILE, &cover.to_string_lossy(), true);
+        let track = demo_file_json(TRACK_FILE, "", false);
+        self.demo_stories(
+            Some(format!(
+                r#"{{"@type":"audio","duration":42,"title":"Night Drive","performer":"The Midnight Owls","file_name":"night-drive.mp3","mime_type":"audio/mpeg","album_cover_minithumbnail":null,"album_cover_thumbnail":{{"@type":"thumbnail","format":{{"@type":"thumbnailFormatJpeg"}},"width":400,"height":400,"file":{cover}}},"external_album_covers":[],"audio":{track}}}"#
+            )),
+            cx,
+        );
+    }
+
+    fn demo_stories(&mut self, music: Option<String>, cx: &mut Context<Self>) {
         let Some(session) = self.demo_session.as_mut() else {
             return;
         };
@@ -78,8 +103,12 @@ impl QuillApp {
                 2 => repost_info(GONE_ORIGIN),
                 _ => "null".to_string(),
             };
+            let music = match (index, &music) {
+                (0, Some(music)) => music.as_str(),
+                _ => "null",
+            };
             ingest(format!(
-                r#"{{"@type":"story","id":{id},"poster_chat_id":{CHANNEL},"date":{posted},"is_edited":{edited},"privacy_settings":{privacy},"repost_info":{repost},"content":{{"@type":"storyContentPhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"x","photo":{file},"width":1080,"height":1920,"progressive_sizes":[]}}]}}}},"caption":{{"@type":"formattedText","text":"Harbour at dusk","entities":[]}}}}"#,
+                r#"{{"@type":"story","id":{id},"poster_chat_id":{CHANNEL},"date":{posted},"is_edited":{edited},"music":{music},"privacy_settings":{privacy},"repost_info":{repost},"content":{{"@type":"storyContentPhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"x","photo":{file},"width":1080,"height":1920,"progressive_sizes":[]}}]}}}},"caption":{{"@type":"formattedText","text":"Harbour at dusk","entities":[]}}}}"#,
                 edited = index == 0,
             ));
         }

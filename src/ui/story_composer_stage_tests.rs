@@ -9,7 +9,7 @@ use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, RequestId};
-use quill::state::{RequestPurpose, StoryPostOutcome};
+use quill::state::RequestPurpose;
 use quill::story_composer::ComposerStage;
 use quill::telegram::envelope::CanPostStoryResult;
 
@@ -55,13 +55,6 @@ fn answer_check(
     answered(app, request);
     if let Some(session) = app.demo_session.as_deref_mut() {
         session.stories.post.check.record(request, result);
-    }
-}
-
-fn record_outcome(app: &mut QuillApp, outcome: StoryPostOutcome) {
-    answered(app, outcome.request());
-    if let Some(session) = app.demo_session.as_deref_mut() {
-        session.stories.post.outcomes.record(outcome);
     }
 }
 
@@ -149,79 +142,6 @@ fn a_lost_check_leaves_checking_with_an_error(cx: &mut TestAppContext) {
     });
 }
 
-/// A post whose call is gone without an outcome leaves Posting too.
-#[gpui_kit::test]
-fn a_lost_post_leaves_posting_with_an_error(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.open_story_composer(window, cx);
-        let request = send(app, RequestPurpose::PostStory);
-        app.stories.composer.stage = ComposerStage::Posting { request };
-        app.story_composer_upkeep(cx);
-        assert_eq!(
-            app.stories.composer.stage,
-            ComposerStage::Posting { request }
-        );
-        answered(app, request);
-        app.story_composer_upkeep(cx);
-        assert!(!app.stories.composer.stage.busy());
-        assert!(app.stories.composer.error().is_some());
-    });
-}
-
-/// A post that failed or finished for an earlier composer does not show in
-/// this one; its own outcome does, and a posted story keeps Post off.
-#[gpui_kit::test]
-fn a_post_outcome_reaches_only_its_composer(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.open_story_composer(window, cx);
-        let old = send(app, RequestPurpose::PostStory);
-        let request = send(app, RequestPurpose::PostStory);
-        app.stories.composer.stage = ComposerStage::Posting { request };
-        record_outcome(
-            app,
-            StoryPostOutcome::Failed {
-                request: old,
-                message: "Posting failed: old".into(),
-            },
-        );
-        app.story_composer_upkeep(cx);
-        assert_eq!(
-            app.stories.composer.stage,
-            ComposerStage::Posting { request }
-        );
-        assert_eq!(app.stories.composer.error(), None);
-        record_outcome(app, StoryPostOutcome::Succeeded { request });
-        app.story_composer_upkeep(cx);
-        assert_eq!(app.stories.composer.stage, ComposerStage::Posted);
-        // A second press of Post does nothing: no check, no second post.
-        app.story_composer_post(cx);
-        assert_eq!(app.stories.composer.stage, ComposerStage::Posted);
-        assert_eq!(app.stories.composer.error(), None);
-    });
-}
-
-#[gpui_kit::test]
-fn a_failed_post_shows_why_and_frees_the_button(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.open_story_composer(window, cx);
-        let request = send(app, RequestPurpose::PostStory);
-        app.stories.composer.stage = ComposerStage::Posting { request };
-        record_outcome(
-            app,
-            StoryPostOutcome::Failed {
-                request,
-                message: "Posting failed: FLOOD".into(),
-            },
-        );
-        app.story_composer_upkeep(cx);
-        assert!(!app.stories.composer.stage.busy());
-        assert_eq!(app.stories.composer.error(), Some("Posting failed: FLOOD"));
-    });
-}
-
 /// The edit's Save settles by its own request: another management call
 /// taking the shared slot neither closes the composer nor fails it.
 #[gpui_kit::test]
@@ -305,52 +225,6 @@ fn a_failed_cover_save_shows_under_its_story(cx: &mut TestAppContext) {
     });
 }
 
-/// A press that is out keeps the composer open: closing would drop the
-/// request, and a failed post would never be shown.
-#[gpui_kit::test]
-fn the_composer_stays_open_while_a_post_is_out_and_shows_its_failure(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.open_story_composer(window, cx);
-        let request = send(app, RequestPurpose::PostStory);
-        app.stories.composer.stage = ComposerStage::Posting { request };
-        app.close_story_composer(cx);
-        assert!(app.stories.composer.is_open(), "Esc waits for the answer");
-        record_outcome(
-            app,
-            StoryPostOutcome::Failed {
-                request,
-                message: "No luck".into(),
-            },
-        );
-        app.story_composer_upkeep(cx);
-        assert_eq!(app.stories.composer.error(), Some("No luck"));
-        app.close_story_composer(cx);
-        assert!(!app.stories.composer.is_open(), "answered: it closes");
-    });
-}
-
-/// Close while the post is out says why it stays, and the request is kept.
-#[gpui_kit::test]
-fn close_while_posting_says_why_it_stays(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.open_story_composer(window, cx);
-        let request = send(app, RequestPurpose::PostStory);
-        app.stories.composer.stage = ComposerStage::Posting { request };
-        app.close_story_composer(cx);
-        assert_eq!(
-            app.stories.composer.stage,
-            ComposerStage::Posting { request },
-            "the request that reports the post is kept"
-        );
-        assert_eq!(
-            app.screen.connection.status_note(),
-            quill::lang::tr(quill::lang::keys::Q_MEDIA_STILL_POSTING_STORY)
-        );
-    });
-}
-
 /// 13-037: a file picked for a composer that was closed (and another
 /// opened) meanwhile does not become the new composer's media.
 #[gpui_kit::test]
@@ -362,7 +236,7 @@ fn a_pick_for_a_closed_composer_is_not_taken_by_the_next(cx: &mut TestAppContext
         app.close_story_composer(cx);
         app.open_story_composer(window, cx);
         assert_ne!(asked, 0);
-        let picked = [std::path::PathBuf::from("/tmp/late.jpg")];
+        let picked = [std::path::PathBuf::from("/tmp/late.mp4")];
         app.take_story_media_asked_by(asked, &picked, cx);
         assert!(app.stories.composer.media.is_none(), "not the asker's");
         let current = app.stories.composer.id;

@@ -31,13 +31,7 @@ impl Session {
                 // its id is the temporary id the succeeded/failed updates
                 // correlate against.
                 if let Some(posted) = pending.filter(|p| p.purpose == RequestPurpose::PostStory) {
-                    self.stories
-                        .post
-                        .outcomes
-                        .record(StoryPostOutcome::Posting {
-                            request: posted.id,
-                            story_id: story.id,
-                        });
+                    self.stories.uploads.made(posted.id, story.id);
                 }
                 self.stories.story_arrived((story.poster_chat_id, story.id));
                 self.stories
@@ -79,7 +73,11 @@ impl Session {
             } => {
                 // Phase 9.2: drop the story from the cache and from the
                 // poster's tray entry. The UI closes the viewer when its
-                // current story disappears from the cache.
+                // current story disappears from the cache. A post being
+                // uploaded as it was stopped.
+                self.stories
+                    .uploads
+                    .deleted(ChatId(poster_chat_id), story_id);
                 self.stories.stories.remove(&(poster_chat_id, story_id));
                 let empty = if let Some(tray) = self.stories.tray.get_mut(&poster_chat_id) {
                     tray.stories.retain(|info| info.story_id != story_id);
@@ -101,14 +99,11 @@ impl Session {
                 // story appears in the tray.
                 self.remember_files(&files);
                 let poster_chat_id = story.poster_chat_id;
-                // Phase 9.3: our own pending post went live — the composer
-                // shows "Posted".
-                if let Some(request) = self.stories.post.outcomes.posting_as(old_story_id) {
-                    self.stories
-                        .post
-                        .outcomes
-                        .record(StoryPostOutcome::Succeeded { request });
-                }
+                // Phase 9.3: our own pending post went live — the strip
+                // finishes its upload ring.
+                self.stories
+                    .uploads
+                    .succeeded(ChatId(poster_chat_id), old_story_id, story.id);
                 self.stories
                     .stories
                     .insert((story.poster_chat_id, story.id), story);
@@ -121,12 +116,11 @@ impl Session {
                 // `sendStory` blocker was retracted — the constructor is
                 // `postStory`, schema `td_api.tl:13715`) and the composer
                 // shows it.
-                if let Some(request) = self.stories.post.outcomes.posting_as(story.id) {
-                    self.stories.post.outcomes.record(StoryPostOutcome::Failed {
-                        request,
-                        message: format!("Posting failed: {}", error_reason(&error)),
-                    });
-                }
+                self.stories.uploads.post_failed(
+                    ChatId(story.poster_chat_id),
+                    story.id,
+                    format!("Posting failed: {}", error_reason(&error)),
+                );
                 self.stories
                     .stories
                     .remove(&(story.poster_chat_id, story.id));
@@ -240,6 +234,9 @@ impl Session {
 
     /// A stories request answered `ok`.
     pub(crate) fn apply_stories_ok(&mut self, pending: Option<&PendingRequest>) {
+        if let Some(asked) = pending.filter(|p| p.purpose == RequestPurpose::DeleteStory) {
+            self.stories.uploads.stop_answered(asked.id, true);
+        }
         if let Some(list) = pending.and_then(|p| story_list_of(p.purpose)) {
             self.stories
                 .paging_mut(list)

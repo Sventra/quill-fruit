@@ -101,3 +101,5 @@ src/ui/fruit/motion.rs START | the moving flare's clock, the same flare behind e
 src/ui/fruit/ink.rs ROWS,MAP | Fruit's text-on-glass choice and the flare's brightness map, the same in every window
 src/ui/fruit/ink.rs SEATS | where each chat row last sat, as a fraction of its window; keyed by chat, and a row is drawn in one window's list at a time
 src/ui/fruit/frost.rs DRAWN | the flare the window being drawn painted, set by its backdrop before its bubbles in the same frame
+src/ui/story_editor/flow.rs NEXT | a process-wide counter that only makes rendered story file names unique; no window state
+src/ui/story_editor/paint.rs NEXT | a process-wide counter that only makes editor file names unique; no window state

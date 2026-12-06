@@ -168,6 +168,7 @@ impl QuillApp {
                     .any(|r| r.file_id == file_id)
             });
         let owner = cx.entity().downgrade();
+        let picked = item.clone();
         let (emoji, width, height) = (item.emoji.clone(), item.width, item.height);
         let thumb = item
             .thumb_file_id
@@ -199,6 +200,9 @@ impl QuillApp {
                 }
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
+                if this.route_story_editor_sticker(&picked, cx) {
+                    return;
+                }
                 crate::ui::send_fly::note_source(file_id, fly_image.clone(), (width, height));
                 this.send_sticker_pick(file_id, emoji.clone(), width, height, thumb, cx);
                 crate::ui::send_fly::note_source(file_id, None, (width, height));
@@ -287,7 +291,9 @@ impl QuillApp {
         if self.react_from_panel(quill::state::ReactionChoice::Emoji(emoji.to_string()), cx) {
             return;
         }
-        if self.route_story_reply_emoji(emoji.as_ref(), window, cx) {
+        if self.route_story_reply_emoji(emoji.as_ref(), window, cx)
+            || self.route_story_editor_emoji(emoji.as_ref(), window, cx)
+        {
             return;
         }
         if self.route_poll_option_emoji(emoji.as_ref(), window, cx)
@@ -327,6 +333,10 @@ impl QuillApp {
         if let Some(id) = item.custom_emoji_id
             && self.react_from_panel(quill::state::ReactionChoice::CustomEmoji(id), cx)
         {
+            return;
+        }
+        // On a story, a custom emoji is placed like a sticker.
+        if self.route_story_editor_sticker(item, cx) {
             return;
         }
         // A chat title takes standard emoji only (tdesktop `PeerTitle`).

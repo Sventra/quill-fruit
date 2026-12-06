@@ -51,6 +51,7 @@ impl QuillApp {
                 self.request_media_download(video_id, None, cx);
             }
         }
+        self.ensure_story_music_cover();
         self.preload_adjacent_stories();
     }
 

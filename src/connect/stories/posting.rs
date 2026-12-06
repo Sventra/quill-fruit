@@ -303,8 +303,12 @@ impl<S: JsonSender> ConnectDriver<S> {
         from_story: Option<(i64, i32)>,
         is_posted_to_chat_page: bool,
         protect_content: bool,
+        music: Option<&StoryMusicInput>,
     ) -> Result<RequestId, ConnectSendError> {
         if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        if music.is_some_and(|music| !std::path::Path::new(&music.path).is_file()) {
             return Err(ConnectSendError::InvalidRequest);
         }
         if self.session.my_user_id.is_none() {
@@ -334,14 +338,71 @@ impl<S: JsonSender> ConnectDriver<S> {
             from_story,
             is_posted_to_chat_page,
             protect_content,
+            music,
         );
         match self.sender.send_json(&json) {
-            Ok(()) => Ok(extra),
+            Ok(()) => {
+                // The post goes on in the stories strip.
+                let post = serde_json::from_str(&json).unwrap_or_default();
+                self.session.stories.uploads.begin(chat_id, post, extra);
+                Ok(extra)
+            }
             Err(err) => {
                 self.session.requests.take(extra);
                 Err(err)
             }
         }
+    }
+
+    /// Try Again on a failed post: the same `postStory` once more.
+    pub fn retry_story_upload(&mut self, id: UploadId) -> Result<RequestId, ConnectSendError> {
+        if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        let Some(upload) = self.session.stories.uploads.get(id) else {
+            return Err(ConnectSendError::InvalidRequest);
+        };
+        if !matches!(upload.stage, UploadStage::Failed { .. }) {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        let (poster, mut json) = (upload.poster, upload.post.clone());
+        let extra = self
+            .session
+            .request(RequestPurpose::PostStory, Some(poster));
+        if let Some(object) = json.as_object_mut() {
+            object.insert("@extra".into(), serde_json::json!(extra.as_extra()));
+        }
+        match self.sender.send_json(&json.to_string()) {
+            Ok(()) => {
+                self.session.stories.uploads.resent(id, extra);
+                Ok(extra)
+            }
+            Err(err) => {
+                self.session.requests.take(extra);
+                Err(err)
+            }
+        }
+    }
+
+    /// Stop a post that is uploading (tdesktop `ConfirmCancelUpload`, after
+    /// its confirmation): `deleteStory` on the temporary story cancels the
+    /// upload (TDLib `StoryManager::delete_story`).
+    pub fn stop_story_upload(&mut self, id: UploadId) -> Result<RequestId, ConnectSendError> {
+        let Some((poster, story_id)) = self
+            .session
+            .stories
+            .uploads
+            .get(id)
+            .filter(|upload| upload.can_stop())
+            .and_then(|upload| Some((upload.poster, upload.uploading_story()?)))
+        else {
+            return Err(ConnectSendError::InvalidRequest);
+        };
+        let request = self
+            .delete_story(poster, story_id)?
+            .ok_or(ConnectSendError::InvalidRequest)?;
+        self.session.stories.uploads.stopping(id, request);
+        Ok(request)
     }
 
     /// Phase 9.5: `getChatsToPostStories` (TDLib 1.8.67,

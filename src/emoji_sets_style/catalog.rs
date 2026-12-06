@@ -10,9 +10,6 @@ use std::path::{Path, PathBuf};
 /// what is downloaded reproducible; bump it together with the hashes.
 pub const RELEASE_TAG: &str = "emoji-sets-v1";
 
-/// Release of Sventra/quill-fruit the Apple pack is attached to.
-pub const APPLE_RELEASE_TAG: &str = "emoji-sets-apple-v1";
-
 /// Upper bound for one downloaded pack; a bigger answer is not a pack.
 pub const MAX_PACK_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -24,14 +21,11 @@ pub enum EmojiSetId {
     System,
     Noto,
     Twemoji,
-    /// Apple Color Emoji, as tdesktop's built-in set. Apple's art is not
-    /// openly licensed, so the pack comes from this fork's own release.
-    Apple,
 }
 
 impl EmojiSetId {
     /// In the box's order (tdesktop lists the built-in set first).
-    pub const ALL: [EmojiSetId; 4] = [Self::System, Self::Apple, Self::Noto, Self::Twemoji];
+    pub const ALL: [EmojiSetId; 3] = [Self::System, Self::Noto, Self::Twemoji];
 
     /// The id used in file names and the saved choice.
     pub fn key(self) -> &'static str {
@@ -39,7 +33,6 @@ impl EmojiSetId {
             Self::System => "system",
             Self::Noto => "noto",
             Self::Twemoji => "twemoji",
-            Self::Apple => "apple",
         }
     }
 
@@ -51,12 +44,11 @@ impl EmojiSetId {
     /// emoji, as tdesktop names its built-in set after the art ("Mac").
     pub fn name(self) -> &'static str {
         match self {
-            // macOS's own set is Apple's art too; "Apple" names the pack.
+            Self::System if cfg!(target_os = "macos") => "Apple",
             Self::System if cfg!(target_os = "windows") => "Segoe",
             Self::System => tr(keys::Q_MEDIA_EMOJI_SET_SYSTEM),
             Self::Noto => "Noto",
             Self::Twemoji => "Twemoji",
-            Self::Apple => "Apple",
         }
     }
 
@@ -66,7 +58,6 @@ impl EmojiSetId {
             Self::System => 0,
             Self::Noto => 4_477_582,
             Self::Twemoji => 3_126_471,
-            Self::Apple => 20_501_556,
         }
     }
 
@@ -77,7 +68,6 @@ impl EmojiSetId {
             Self::System => "",
             Self::Noto => "5901f09e92fac8ebf905f9ff15de51e823bd590b26a9646605ee2a824a03ef92",
             Self::Twemoji => "f767bf24fb1c3dc8fb1d1a4cf884599ae2e2b4b838397d27db4ea0ade0ea9b6f",
-            Self::Apple => "b36f8e9efe70ed669280afce4e4f0693ec0d8dbe7de1c95100fdc7c5e3431a1e",
         }
     }
 
@@ -87,11 +77,6 @@ impl EmojiSetId {
 
     /// Where the pack is downloaded from.
     pub fn download_url(self) -> String {
-        if self == Self::Apple {
-            return format!(
-                "https://github.com/Sventra/quill-fruit/releases/download/{APPLE_RELEASE_TAG}/emoji-set-apple.zip"
-            );
-        }
         format!(
             "https://github.com/shinycake/quill/releases/download/{RELEASE_TAG}/emoji-set-{}.zip",
             self.key()
@@ -107,7 +92,6 @@ impl EmojiSetId {
             Self::Twemoji => {
                 Some("Twemoji by Twitter, Inc. and contributors, CC-BY 4.0, resized by Quill")
             }
-            Self::Apple => Some("Apple Color Emoji © Apple Inc., via emoji-datasource-apple"),
         }
     }
 }

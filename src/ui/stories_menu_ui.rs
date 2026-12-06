@@ -22,6 +22,8 @@ impl QuillApp {
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
+        // The own menu offers Drafts once some are saved.
+        let _ = self.story_drafts();
         self.chat_list.global.story_menu = Some((chat_id, position));
         cx.notify();
     }
@@ -65,6 +67,15 @@ impl QuillApp {
             StoryMenuAction::ToggleMute => {
                 let mute = !self.story_tile_muted(chat_id);
                 self.apply_chat_story_mute(id, mute, cx);
+            }
+            StoryMenuAction::StopUpload(upload) => self.ask_stop_story_upload(upload, cx),
+            StoryMenuAction::RetryUpload(upload) => self.retry_story_upload(upload, cx),
+            StoryMenuAction::RemoveUpload(upload) => self.remove_story_upload(upload, cx),
+            StoryMenuAction::PostStory => self.start_new_story(id, None, window, cx),
+            StoryMenuAction::Drafts => self.open_story_drafts(cx),
+            StoryMenuAction::MyStories => self.open_story_page(id, window, cx),
+            StoryMenuAction::ReturnAddStory => {
+                self.set_chat_prefs(cx, |prefs| prefs.add_story_button_hidden = false);
             }
         }
         cx.notify();
@@ -113,12 +124,19 @@ impl QuillApp {
             .unwrap_or(ChatKind::Unknown);
         let is_self = matches!(kind, ChatKind::Private { user_id }
             if self.session().and_then(|s| s.my_user_id) == Some(user_id.0));
+        let posting = quill::stories_menu::PostingFacts {
+            can_post: self.can_post_story_to(ChatId(chat_id)),
+            has_drafts: is_self && self.any_story_drafts(),
+            add_story_hidden: is_self && self.chat_prefs.add_story_button_hidden,
+            ..self.story_menu_posting(ChatId(chat_id))
+        };
         story_menu(&StoryMenuFacts {
             kind: &kind,
             is_self,
             hidden: self.story_tile_hidden(chat_id),
             muted: self.story_tile_muted(chat_id),
             stealth: self.story_tile_stealth(&kind, chat_id),
+            posting,
         })
     }
 
@@ -140,6 +158,14 @@ impl QuillApp {
                     StoryMenuAction::ViewAnonymously { locked: false } => IconName::HatGlasses,
                     StoryMenuAction::ToggleHidden => IconName::EyeOff,
                     StoryMenuAction::ToggleMute => IconName::BellOff,
+                    StoryMenuAction::StopUpload(_) => IconName::CircleX,
+                    StoryMenuAction::RetryUpload(_) => IconName::RotateCcw,
+                    StoryMenuAction::RemoveUpload(_) => IconName::Trash,
+                    StoryMenuAction::PostStory | StoryMenuAction::ReturnAddStory => {
+                        IconName::CirclePlus
+                    }
+                    StoryMenuAction::Drafts => IconName::Pencil,
+                    StoryMenuAction::MyStories => IconName::Archive,
                 };
                 context_menu_item(
                     ("story-menu-item", i),
