@@ -234,7 +234,15 @@ impl QuillApp {
                 let row = self.chat_swipe_wrap(row, id, swipe_label, height, cx);
                 let row = self.drop_row_wrap(row, id, cx);
                 match pin_drag {
-                    Some((dy, lift)) => super::pin_lift::pin_drag_row(row, dy, lift, height, cx),
+                    Some((dy, lift)) => {
+                        let look = super::pin_lift::LiftLook {
+                            corners: self.list_row_corners(cx),
+                            glass: self.list_row_glass(cx).and_then(|_| {
+                                crate::ui::glass::lens(crate::ui::glass::GlassRole::Panel, cx)
+                            }),
+                        };
+                        super::pin_lift::pin_drag_row(row, dy, lift, height, look, cx)
+                    }
                     None => row,
                 }
             }

@@ -14,6 +14,7 @@ mod motion;
 mod options;
 mod pane;
 mod reply_drop;
+pub(in crate::ui) mod selection_glass;
 pub(in crate::ui) use reply_drop::FieldBar;
 mod settings_section;
 

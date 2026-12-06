@@ -19,6 +19,12 @@ use std::time::{Duration, Instant};
 /// The round attach capsule's side (`conversation_part1::FRUIT_CAPSULE`).
 const CAPSULE: f32 = 44.;
 
+/// Where the composer sits in the window, for the flare behind it: its
+/// middle across, its depth from the top, and a typical window's shape.
+const COMPOSER_ACROSS: f32 = 0.6;
+const COMPOSER_DEPTH: f32 = 0.93;
+const WINDOW_ASPECT: f32 = 1.5;
+
 /// The AI drop leaves the capsule's top.
 const AI_DRIP: Drip = Drip {
     edge: Edge::Top,
@@ -190,13 +196,56 @@ impl QuillApp {
         })
     }
 
-    /// The goo's fill: the glass capsule's look made solid (its tint over
-    /// the window's background), or the plain card's surface.
+    /// The goo's fill: what the composer's glass looks like once settled,
+    /// so the goo fades into it without a jump. Clear glass is its backdrop
+    /// (the flare under the composer, or the window's background) frosted
+    /// with its tint; tinted glass is its tint; a plain card is the
+    /// sidebar's fill.
     pub(in crate::ui) fn goo_color(&self, cx: &App) -> Hsla {
-        match self.card_glass(cx) {
-            Some(lens) => cx.theme().background.blend(lens.surface),
-            None => cx.theme().popover,
+        self.goo_color_at((COMPOSER_ACROSS, COMPOSER_DEPTH), cx)
+    }
+
+    /// [`Self::goo_color`] for glass at `(across, depth)` in the window
+    /// (each `0..1`, depth from the top): the flare behind it differs.
+    pub(in crate::ui) fn goo_color_at(&self, at: (f32, f32), cx: &App) -> Hsla {
+        #[cfg(feature = "demo-capture")]
+        if std::env::var("QUILL_DEMO_GOO").as_deref() == Ok("black") {
+            return gpui_kit::black();
         }
+        let Some(lens) = self.card_glass(cx) else {
+            return cx.theme().sidebar;
+        };
+        let tint = Hsla {
+            a: 1.0,
+            ..lens.color
+        };
+        match lens.material {
+            LensMaterial::Clear { frost, .. } => self
+                .flare_backdrop(at, cx)
+                .blend(tint.opacity(frost.clamp(0.0, 1.0))),
+            LensMaterial::Tinted { .. } => tint,
+        }
+    }
+
+    /// What lies behind glass at `(across, depth)`: Fruit's flare there
+    /// (the still frame's colour), or the background.
+    fn flare_backdrop(&self, (across, depth): (f32, f32), cx: &App) -> Hsla {
+        if !self.fruit_look().is_on() {
+            return cx.theme().background;
+        }
+        let spec = quill::fruit::flare::FlareSpec::from(&self.appearance.fruit);
+        // `v` runs from the glow's edge.
+        let v = match self.appearance.fruit.glow_from {
+            quill::fruit::GlowFrom::Top => depth,
+            quill::fruit::GlowFrom::Bottom => 1.0 - depth,
+        };
+        let [r, g, b] = quill::fruit::flare::color_at(
+            &spec,
+            (across, v),
+            WINDOW_ASPECT,
+            quill::fruit::flare::STILL_T,
+        );
+        Rgba { r, g, b, a: 1.0 }.into()
     }
 }
 

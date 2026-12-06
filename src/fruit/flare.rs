@@ -283,6 +283,12 @@ pub fn shade(spec: &FlareSpec, field: Field, scatter: f32, film: f32) -> [f32; 3
     ramp(&spec.colors, s).map(|c| (c + (film - 0.5) * 0.06 * grain).clamp(0.0, 1.0))
 }
 
+/// The flare's colour (sRGB, 0 to 1) at `uv` before grain, as [`field`]
+/// and [`shade`] work it out: what one spot of the backdrop looks like.
+pub fn color_at(spec: &FlareSpec, uv: (f32, f32), aspect: f32, t: f32) -> [f32; 3] {
+    shade(spec, field(spec, uv, aspect, t), 0.5, 0.5)
+}
+
 /// The field worked out on a coarse grid, laid out from the glow's edge so
 /// both edges draw the same way.
 struct Grid {

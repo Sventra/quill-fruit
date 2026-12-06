@@ -8,7 +8,7 @@ mod about;
 mod apply_in_place;
 mod button;
 mod card;
-mod demo;
+pub(in crate::ui) mod demo;
 mod dialog;
 mod languages;
 mod style_demo;

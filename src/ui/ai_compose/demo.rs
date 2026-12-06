@@ -60,7 +60,11 @@ fn style(
     }
 }
 
-pub(super) fn seed_ai_compose(session: &mut Session, seq: &AtomicU64, sink: &Arc<MemorySink>) {
+pub(in crate::ui) fn seed_ai_compose(
+    session: &mut Session,
+    seq: &AtomicU64,
+    sink: &Arc<MemorySink>,
+) {
     let sink: Arc<dyn DiagnosticSink> = sink.clone();
     let user = format!(
         r#"{{"@type":"updateUser","user":{{"id":{CREATOR},"first_name":"Maya","last_name":"Chen","accent_color_id":2,"type":{{"@type":"userTypeRegular"}}}}}}"#

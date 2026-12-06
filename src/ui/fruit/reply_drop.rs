@@ -1,10 +1,11 @@
 //! Fruit design's edit and reply bars: not a header inside the message
 //! field but a
 //! capsule of its own above it, pulled out of the field's top as goo
-//! (`goo::Sheet`) the way the AI drop leaves the "+" capsule, and drawn
-//! back in when the edit or reply ends. The goo paints under the field's capsule
-//! (whose glass is the goo's colour) and over the bar's glass, which shows
-//! as the goo fades; the bar's content opens from a sliver over everything.
+//! (`goo::Sheet`): it rises out of the field's middle, its neck thins to a
+//! thread and snaps, and it springs out to the field's width, and drawn
+//! back in when the edit or reply ends. The goo paints over the field's
+//! and the bar's glass (it is their colour) and under the field's content;
+//! the glass shows as the goo fades; the bar's content opens from a sliver over everything.
 #![deny(clippy::indexing_slicing)]
 
 use crate::ui::QuillApp;
@@ -62,15 +63,37 @@ impl QuillApp {
             _ => CONTENT_GUESS,
         };
         let bar = content + 2.0 * PAD_Y;
-        let frame = Sheet { bar, gap: GAP }.frame(progress);
-        let goo = (frame.goo > 0.0).then(|| goo::sheet_silhouette(frame, self.goo_color(cx)));
-        let field = self.capsule_frame(field, cx).rounded(px(height / 2.));
+        let sheet = Sheet { bar, gap: GAP };
+        let frame = sheet.frame(progress);
+        let goo = (frame.goo > 0.0)
+            .then(|| goo::sheet_silhouette(sheet, frame, height / 2., self.goo_color(cx)));
+        // The bar is centred on the field, `bar_span` of its width.
+        let side = relative((1. - frame.bar_span) / 2.);
+        let across = relative(frame.bar_span);
+        // Over glass the field's lens is its own layer under the goo, so it
+        // frosts the backdrop and not the goo, and the goo (the glass's
+        // colour) covers it until it fades; the field's content stays on
+        // top. An opaque card simply covers the goo.
+        let (field_glass, field) = match self.card_glass(cx) {
+            Some(_) => (
+                Some(
+                    self.capsule_frame(div().absolute().top_0().left_0().size_full(), cx)
+                        .rounded(px(height / 2.)),
+                ),
+                field
+                    .rounded(px(height / 2.))
+                    .when_some(crate::ui::fruit::card_ink(), |this, ink| {
+                        this.text_color(ink)
+                    }),
+            ),
+            None => (None, self.capsule_frame(field, cx).rounded(px(height / 2.))),
+        };
         let glass = (frame.goo < 1.0).then(|| {
             self.capsule_frame(
                 div()
                     .absolute()
-                    .left_0()
-                    .right_0()
+                    .left(side)
+                    .w(across)
                     .top(px(frame.bar_top))
                     .h(px(frame.bar_height)),
                 cx,
@@ -88,8 +111,8 @@ impl QuillApp {
         // Opens from a thin sliver across the bar's middle.
         let label = div()
             .absolute()
-            .left_0()
-            .right_0()
+            .left(side)
+            .w(across)
             .top(px(frame.bar_top))
             .h(px(frame.bar_height))
             .flex()
@@ -99,6 +122,7 @@ impl QuillApp {
                     .w_full()
                     .h(px(frame.bar_height * frame.content))
                     .overflow_hidden()
+                    .rounded(px(bar / 2.))
                     .flex()
                     .items_center()
                     .child(div().w_full().flex_none().px(px(PAD_X)).child(banner)),
@@ -113,6 +137,7 @@ impl QuillApp {
                 div()
                     .relative()
                     .children(glass)
+                    .children(field_glass)
                     .children(goo)
                     .child(field)
                     .child(label),

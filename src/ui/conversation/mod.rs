@@ -337,8 +337,13 @@ impl QuillApp {
                             this.flex_none()
                                 .max_w(relative(0.7))
                                 .debug_selector(|| "fruit-title-capsule".into())
+                                .relative()
                                 .p_1()
-                                .pr_4(),
+                                .pr_4()
+                                // The selection glass grows from its width.
+                                .child(crate::ui::fruit::selection_glass::measure_width(
+                                    self.frame.motion.nameplate_width.clone(),
+                                )),
                             cx,
                         )
                     })

@@ -81,6 +81,9 @@ impl QuillApp {
             fx.last_count = count;
         }
         fx.sync_mode(on, self.selection_animates(), now);
+        if self.fruit_header_capsules() {
+            fx.sync_glass(on, self.selection_animates(), now);
+        }
         if fx.moving(now) {
             self.request_animation_tick(60, cx);
         }
@@ -179,10 +182,9 @@ impl QuillApp {
                 .id(("selection-overlay", message_id.0 as u64))
                 .absolute()
                 .inset_0()
-                .when(focused, |this| {
-                    // Keyboard focus (Up / Down while selecting).
-                    this.rounded_md().border_2().border_color(ring_color)
-                })
+                // Keyboard focus (Up / Down while selecting); a click also
+                // moves the focus, but shows no ring.
+                .when(focused, |this| this.child(KeyboardRing(ring_color)))
                 .when(interactive, |this| {
                     // Takes the row's clicks (links and media don't fire)
                     // but lets the wheel through to the list.
@@ -252,6 +254,30 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (_, slide) = self.selection_motion(chat_id, cx);
+        if self.fruit_header_capsules() {
+            // Fruit design: the glass runs on its own, longer clock, and
+            // the header fades out under it (unclipped, so the glass keeps
+            // its shadow).
+            let glass = self
+                .frame
+                .motion
+                .selection
+                .try_borrow()
+                .map_or(if slide > 0. { 1. } else { 0. }, |fx| {
+                    fx.glass(std::time::Instant::now())
+                });
+            let glass = super::goo::demo_drip_at().unwrap_or(glass);
+            if glass <= 0. {
+                return header.into_any_element();
+            }
+            let header_opacity = super::fruit::selection_glass::phase(glass).header;
+            let bar = self.selection_bar(chat_id, glass, cx);
+            return div()
+                .relative()
+                .child(div().opacity(header_opacity).child(header))
+                .child(bar)
+                .into_any_element();
+        }
         if slide <= 0. {
             return header.into_any_element();
         }
@@ -677,3 +703,19 @@ mod save_destination;
 mod save_selection;
 use save_destination::unique_destination;
 pub(super) use save_selection::SaveSelection;
+
+/// The focused row's ring, drawn only while the keyboard drives the focus
+/// (focus-visible): a click that moves the focus leaves no outline behind.
+#[derive(IntoElement)]
+struct KeyboardRing(Hsla);
+
+impl RenderOnce for KeyboardRing {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        div()
+            .absolute()
+            .inset_0()
+            .when(window.last_input_was_keyboard(), |this| {
+                this.rounded_md().border_2().border_color(self.0)
+            })
+    }
+}

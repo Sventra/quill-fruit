@@ -33,6 +33,12 @@ pub(crate) const REVEAL_DURATION: Duration = Duration::from_millis(150);
 pub(crate) const SELECTION_MODE_DURATION: Duration = Duration::from_millis(120);
 /// `st::slideWrapDuration`.
 pub(crate) const SELECTION_BAR_DURATION: Duration = Duration::from_millis(150);
+/// Fruit design's selection glass, out to settled: the actions capsule
+/// growing from the nameplate, then Cancel pulled off it as goo
+/// (`fruit::selection_glass`).
+pub(crate) const SELECTION_GLASS_DURATION: Duration = Duration::from_millis(650);
+/// The same, going back in: quicker than coming out.
+pub(crate) const SELECTION_GLASS_BACK: Duration = Duration::from_millis(400);
 /// `st::msgSelectionCheck.duration` (`defaultRoundCheckbox`).
 pub(crate) const CHECK_DURATION: Duration = Duration::from_millis(160);
 /// How far an outgoing bubble slides left to make room for the check
@@ -208,12 +214,29 @@ pub(crate) enum CheckOf {
 pub(crate) struct SelectionFx {
     mode: Glide,
     bar: Glide,
+    /// Fruit's selection glass, `0` (the header) to `1` (settled).
+    glass: Glide,
     last_change: Instant,
     /// By chat and check: message ids repeat across chats, and a fade
     /// can outlast a switch of chat.
     checks: HashMap<(i64, CheckOf), CheckAnim>,
     /// The count shown on the buttons while the bar slides away.
     pub(crate) last_count: usize,
+    /// The buttons the bar showed, kept while it goes away: the selection
+    /// is gone by then, and the bar would lose them at once.
+    pub(crate) last_actions: SelectionActions,
+}
+
+/// Which of the selection bar's optional buttons it shows (Delete and
+/// Copy always show).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SelectionActions {
+    pub(crate) forward: bool,
+    pub(crate) download: bool,
+    pub(crate) save: bool,
+    pub(crate) html: bool,
+    pub(crate) unpin: bool,
+    pub(crate) report: bool,
 }
 
 impl SelectionFx {
@@ -221,9 +244,11 @@ impl SelectionFx {
         Self {
             mode: Glide::settled(0., now, linear),
             bar: Glide::settled(0., now, ease_out_circ),
+            glass: Glide::settled(0., now, linear),
             last_change: now,
             checks: HashMap::new(),
             last_count: 0,
+            last_actions: SelectionActions::default(),
         }
     }
 
@@ -243,6 +268,23 @@ impl SelectionFx {
     /// Check circles' opacity (and bubble slide), `0..=1`.
     pub(crate) fn mode(&self, now: Instant) -> f32 {
         self.mode.value(now)
+    }
+
+    /// Follow selection mode for Fruit's selection glass; only Fruit's
+    /// header asks, so the other looks never run its longer clock.
+    pub(crate) fn sync_glass(&mut self, on: bool, animate: bool, now: Instant) {
+        let (to, full) = if on {
+            (1., SELECTION_GLASS_DURATION)
+        } else {
+            (0., SELECTION_GLASS_BACK)
+        };
+        self.glass.go(to, full, animate, now);
+    }
+
+    /// Fruit's selection glass, `0` (the header) to `1` (settled), linear
+    /// in time (`fruit::selection_glass` maps it to its phases).
+    pub(crate) fn glass(&self, now: Instant) -> f32 {
+        self.glass.value(now)
     }
 
     /// Top bar slide, `0` (normal header) to `1` (selection buttons).
@@ -286,6 +328,7 @@ impl SelectionFx {
     pub(crate) fn moving(&self, now: Instant) -> bool {
         self.mode.animating(now)
             || self.bar.animating(now)
+            || self.glass.animating(now)
             || self.checks.values().any(|c| c.glide.animating(now))
     }
 }
@@ -299,6 +342,12 @@ pub(crate) struct MotionState {
     /// Whether the history's rows fill the viewport (set while painting).
     pub(crate) list_fills: Rc<Cell<bool>>,
     pub(crate) selection: RefCell<SelectionFx>,
+    /// Fruit's header nameplate's width, written by a canvas as it paints
+    /// (`0` while unknown): the selection glass grows from it.
+    pub(crate) nameplate_width: Rc<Cell<f32>>,
+    /// The selection glass's actions row at its own size (`0, 0` while
+    /// unknown): where the growing capsule ends.
+    pub(crate) selection_actions: Rc<Cell<(f32, f32)>>,
 }
 
 impl Default for MotionState {
@@ -308,6 +357,8 @@ impl Default for MotionState {
             reveal_measure: Rc::new(Cell::new(0.)),
             list_fills: Rc::new(Cell::new(true)),
             selection: RefCell::new(SelectionFx::new(Instant::now())),
+            nameplate_width: Rc::new(Cell::new(0.)),
+            selection_actions: Rc::new(Cell::new((0., 0.))),
         }
     }
 }
@@ -432,6 +483,21 @@ mod tests {
         g.go(1., SELECTION_MODE_DURATION, false, t0);
         assert_eq!(g.value(t0), 1.);
         assert!(!g.animating(t0));
+    }
+
+    #[test]
+    fn the_selection_glass_runs_only_when_asked_and_comes_back_quicker() {
+        let t0 = Instant::now();
+        let mut fx = SelectionFx::new(t0);
+        fx.sync_mode(true, true, t0);
+        assert_eq!(fx.glass(t0 + ms(300)), 0.);
+        fx.sync_glass(true, true, t0);
+        assert!((fx.glass(t0 + ms(325)) - 0.5).abs() < 1e-3);
+        assert!(fx.moving(t0 + ms(600)));
+        assert_eq!(fx.glass(t0 + ms(650)), 1.);
+        fx.sync_glass(false, true, t0 + ms(650));
+        assert!((fx.glass(t0 + ms(850)) - 0.5).abs() < 1e-3);
+        assert_eq!(fx.glass(t0 + ms(1050)), 0.);
     }
 
     #[test]

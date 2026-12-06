@@ -1,7 +1,9 @@
 //! Drag selection over history rows, as in Telegram Desktop's
-//! `HistoryInner`: a press on a row that is not on text, moved onto other
-//! rows, selects (or deselects) the contiguous range between the press row
-//! and the pointer; the range previews while the button is down and
+//! `HistoryInner`: a press on a row that is not on text selects (or
+//! deselects) the row once the pointer moves past the start-drag distance,
+//! and the contiguous range between the press row and the pointer as it
+//! moves onto other rows; a press on text selects text until the pointer
+//! reaches another row. The range previews while the button is down and
 //! applies on release. Near the list's edges the history autoscrolls
 //! (`Ui::DraggingScrollManager`). The rules are in
 //! [`quill::selection_drag`]; this module wires them to the pointer, the
@@ -96,8 +98,21 @@ enum Press {
         /// Selection mode: a release without a drag toggles the press row
         /// (`needItemSelectionToggle`). Outside it a click does nothing.
         click_toggles: bool,
+        /// Where the press landed: on text it selects text within its row.
+        on: PressedOn,
         drag: RangePress,
     },
+}
+
+/// What a range press landed on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PressedOn {
+    /// Selectable text: a drag within the row selects text, and turns into
+    /// a message selection once it reaches another row.
+    Text,
+    /// Anything else in the row: a drag selects the row itself
+    /// (`updateDragSelection` from the pressed item to itself).
+    Blank,
 }
 
 /// A range press before and after the pointer moved onto other rows.
@@ -172,12 +187,18 @@ impl QuillApp {
                 draft.from_chat_id == chat && pick.iter().all(|id| draft.contains(*id))
             });
         let origin = event.position;
+        let on = if !click_toggles && TextSelection::is_selectable_at(origin, window, cx) {
+            PressedOn::Text
+        } else {
+            PressedOn::Blank
+        };
         let mode = if forward {
             Press::PickUp { origin }
         } else {
             Press::Range {
                 origin,
                 click_toggles,
+                on,
                 drag: RangePress::Pressed,
             }
         };
@@ -211,6 +232,7 @@ impl QuillApp {
         let Press::Range {
             origin,
             click_toggles,
+            on,
             drag: started,
         } = drag.mode
         else {
@@ -238,9 +260,16 @@ impl QuillApp {
         let bands = self.history_row_bands();
         let row = row_under(&bands, f32::from(pointer.y))?;
         let hit = self.history.rows.get(row)?;
-        // The row's far end from the press, so a whole album row counts.
-        let to = if hit.contains(press) {
-            press
+        // Over the press row the range is the press's own pick (one album
+        // tile, or the whole row); past it, the row's far end from the
+        // press, so a whole album row counts.
+        let own = hit.contains(press);
+        let (pick_first, pick_last) = (
+            pick.iter().min().copied().unwrap_or(press),
+            pick.iter().max().copied().unwrap_or(press),
+        );
+        let to = if own {
+            pick_last
         } else if hit.first_id()?.0 > press.0 {
             hit.last_id()?
         } else {
@@ -260,7 +289,13 @@ impl QuillApp {
             });
         match range.as_mut() {
             None => {
-                if to == press && beyond == 0 {
+                // Within the press row: text selects text, and a move mostly
+                // to the left stays a swipe to reply (`swipe_reply`).
+                let leftward = {
+                    let (dx, dy) = (pointer.x - origin.x, pointer.y - origin.y);
+                    dx < px(0.) && dx.abs() > dy.abs()
+                };
+                if own && beyond == 0 && (on == PressedOn::Text || leftward) {
                     return None;
                 }
                 let selected = self.forward_draft().is_some_and(|draft| {
@@ -268,19 +303,22 @@ impl QuillApp {
                 });
                 // The press row's far end from the pointer, so a pressed
                 // album joins the range whole.
-                let anchor = self
-                    .history
-                    .rows
-                    .iter()
-                    .find(|row| row.contains(press))
-                    .and_then(|row| {
-                        if to.0 > press.0 {
-                            row.first_id()
-                        } else {
-                            row.last_id()
-                        }
-                    })
-                    .unwrap_or(press);
+                let anchor = match own {
+                    true => pick_first,
+                    false => self
+                        .history
+                        .rows
+                        .iter()
+                        .find(|row| row.contains(press))
+                        .and_then(|row| {
+                            if to.0 > press.0 {
+                                row.first_id()
+                            } else {
+                                row.last_id()
+                            }
+                        })
+                        .unwrap_or(press),
+                };
                 // Drag-selecting gives the history the keyboard
                 // (`updateDragSelection` → `setFocus`).
                 window.focus(&self.message_ui.history_focus, cx);
@@ -661,6 +699,30 @@ mod tests {
 
     fn release(cx: &mut VisualTestContext, at: Point<Pixels>) {
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    }
+
+    #[gpui_kit::test]
+    fn a_drag_within_one_row_selects_it_but_a_swipe_left_does_not(cx: &mut TestAppContext) {
+        let (app, mut vcx) = new_app(cx);
+        let vcx = &mut vcx;
+        open_chat(&app, vcx);
+        let rows = rows(&app, vcx);
+        let (Some(a), Some(b)) = (rows.first(), rows.get(1)) else {
+            panic!("the demo paints two selectable rows");
+        };
+        // Mostly left, inside the row: the swipe to reply keeps the press.
+        let from = blank_point(b);
+        let left = point(from.x - px(30.), from.y - px(2.));
+        drag(vcx, from, left);
+        release(vcx, left);
+        assert!(selected(&app, vcx).is_empty());
+        // Any other move past the start-drag distance selects the row
+        // alone (tdesktop `updateDragSelection` from the item to itself).
+        let from = blank_point(a);
+        let up = point(from.x, from.y - px(14.));
+        drag(vcx, from, up);
+        release(vcx, up);
+        assert_eq!(selected(&app, vcx), vec![a.id]);
     }
 
     #[gpui_kit::test]
