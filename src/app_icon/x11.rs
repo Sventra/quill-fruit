@@ -21,7 +21,7 @@ static WINDOW: AtomicU32 = AtomicU32::new(0);
 static ICON_SLOT: LatestSlot<(u32, Artwork)> = LatestSlot::new();
 
 /// The persistent worker thread applying `_NET_WM_ICON` changes in order.
-static ICON_WORKER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+static ICON_WORKER: Mutex<Option<JoinHandle<Option<()>>>> = Mutex::new(None);
 
 pub(super) fn set_window(window: &impl raw_window_handle::HasWindowHandle) {
     use raw_window_handle::RawWindowHandle;
