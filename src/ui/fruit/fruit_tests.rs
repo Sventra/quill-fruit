@@ -389,23 +389,20 @@ fn palette_tiles_take_focus_and_say_which_is_chosen(cx: &mut TestAppContext) {
     assert!(chosen.iter().all(|label| label.starts_with("Solar")));
 }
 
+/// Over the cards the strip is bare, so the flare runs to the top edge
+/// unshaded and the window buttons turn dark on the pale sky instead.
 #[gpui_kit::test]
-fn the_title_strip_gets_a_scrim_over_a_pale_sky(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-fruit-strip");
+fn over_the_cards_the_strip_buttons_go_dark_instead(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-fruit-strip-cards");
     let (app, mut vcx) = new_app(cx, 1200.);
     let vcx = &mut vcx;
-    assert!(vcx.debug_bounds("fruit-strip-scrim").is_none());
     set_fruit(&app, vcx, true);
-    let scrim = vcx.debug_bounds("fruit-strip-scrim").expect("a scrim");
-    let strip = vcx.update(|_, cx| cx.theme().title_bar_height);
-    assert_eq!(scrim.origin.y, px(0.));
-    assert_eq!(scrim.size.height, strip);
-    // Glowing from the bottom, the strip sits on Night: no scrim.
+    assert!(app.read_with(vcx, |app, _| app.fruit_strip_ink().is_some()));
     app.update(vcx, |app, cx| {
         app.set_appearance(cx, |a| a.fruit.glow_from = quill::fruit::GlowFrom::Bottom);
     });
     frames(vcx);
-    assert!(vcx.debug_bounds("fruit-strip-scrim").is_none());
+    assert!(app.read_with(vcx, |app, _| app.fruit_strip_ink().is_none()));
 }
 
 #[gpui_kit::test]

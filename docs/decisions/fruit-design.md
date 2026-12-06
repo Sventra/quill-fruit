@@ -62,15 +62,17 @@ Floating leaves the title strip transparent, so the flare runs under it, and
 every preset's Sky is pale. With the glow from the top, the strip's white
 menu labels and window buttons would sit on it at about 1.1:1.
 
-- **The scrim.** The window's backdrop lays a band of black over the flare
-  under the strip, `flare::strip_scrim_alpha` strong, and fades it out over
-  the 24 px below the strip.
-- **How strong.** It is the least alpha, in steps of 0.05, that gives white
-  text 4.5:1 over the brightest colour that can sit there: Sky and Blush
+- **Dark ink, no scrim.** Over the cards the strip carries no labels, so
+  the flare runs to the window's top edge unshaded; where the sky is too
+  pale for white, the window buttons turn dark instead (`fruit_strip_ink`).
+  An earlier step laid a band of black over the strip; it went when the
+  large title took the strip's labels away.
+- **How pale.** `flare::strip_scrim_alpha` still decides it: the least
+  black alpha, in steps of 0.05, that would give white text 4.5:1 over the brightest colour that can sit there: Sky and Blush
   with the glow from the top, Night with it from the bottom. It leaves room
   for the film grain.
 - **Where the strip is already dark** (Solar glowing from the bottom, or a
-  dark custom sky) there is no scrim.
+  dark custom sky) the buttons keep the theme's ink.
 - A window of 600 px or less draws Classic's solid strip, so it needs none.
 
 ## The section (step 1)
