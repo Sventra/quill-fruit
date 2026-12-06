@@ -148,5 +148,44 @@ fn the_tray_row_chooses_the_tray_icon(cx: &mut TestAppContext) {
 
     click_tile_in(vcx, IconSlot::Tray, AppIcon::Classic);
     frames(vcx);
-    assert_eq!(QuillApp::load_appearance().tray_icon, AppIcon::Classic);
+    let saved = QuillApp::load_appearance();
+    assert_eq!(saved.tray_icon, AppIcon::Classic);
+    assert!(!saved.tray_icon_monochrome);
+
+    // Re-enabling monochrome leaves color tray icon off; choosing Classic again
+    // must turn monochrome back off.
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.tray_icon_monochrome = true);
+    });
+    frames(vcx);
+    click_tile_in(vcx, IconSlot::Tray, AppIcon::Classic);
+    frames(vcx);
+    let saved = QuillApp::load_appearance();
+    assert_eq!(saved.tray_icon, AppIcon::Classic);
+    assert!(
+        !saved.tray_icon_monochrome,
+        "choosing Classic tray turns monochrome off"
+    );
+}
+
+#[gpui_kit::test]
+fn missing_custom_file_falls_back_to_classic_artwork(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-app-icon-missing-file");
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| {
+            a.app_icon = AppIcon::Custom;
+            a.app_icon_custom = "custom-deadbeefdeadbeef.png".into();
+        });
+        app.open_settings(Some(Page::Appearance), cx);
+    });
+    frames(vcx);
+    app.read_with(vcx, |app, _| {
+        assert_eq!(super::custom_file(&app.appearance), None);
+        assert_eq!(
+            super::app_icon_artwork(&app.appearance),
+            quill::app_icon::Artwork::Shipped(AppIcon::Classic)
+        );
+    });
 }

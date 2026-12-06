@@ -25,6 +25,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Maximum size read from an already-imported custom PNG on disk.
+const MAX_STORED_BYTES: u64 = 8 * 1024 * 1024;
+
 pub mod custom;
 #[cfg(all(target_os = "macos", feature = "ui"))]
 mod mac;
@@ -155,15 +158,28 @@ pub enum Artwork {
 
 impl Artwork {
     /// What `icon` shows. Custom reads `custom_file`; a custom choice whose
-    /// file is unset, gone or unreadable shows Classic.
+    /// file is unset, gone, over [`MAX_STORED_BYTES`] or unreadable shows Classic.
     pub fn of(icon: AppIcon, custom_file: Option<&Path>) -> Artwork {
+        use std::io::Read as _;
         if icon != AppIcon::Custom {
             return Artwork::Shipped(icon);
         }
-        match custom_file.map(std::fs::read) {
-            Some(Ok(png)) => Artwork::Custom(png),
-            _ => Artwork::Shipped(AppIcon::Classic),
+        let Some(path) = custom_file else {
+            return Artwork::Shipped(AppIcon::Classic);
+        };
+        let Ok(file) = std::fs::File::open(path) else {
+            return Artwork::Shipped(AppIcon::Classic);
+        };
+        let mut png = Vec::new();
+        if file
+            .take(MAX_STORED_BYTES + 1)
+            .read_to_end(&mut png)
+            .is_err()
+            || png.len() as u64 > MAX_STORED_BYTES
+        {
+            return Artwork::Shipped(AppIcon::Classic);
         }
+        Artwork::Custom(png)
     }
 
     /// The name traces print.
@@ -201,9 +217,14 @@ impl Artwork {
             Artwork::Shipped(icon) => icon.png()?,
             Artwork::Custom(png) => png.as_slice(),
         };
-        let decoded = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-            .ok()?
-            .into_rgba8();
+        let mut reader =
+            image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(2048);
+        limits.max_image_height = Some(2048);
+        limits.max_alloc = Some(32 * 1024 * 1024);
+        reader.limits(limits);
+        let decoded = reader.decode().ok()?.into_rgba8();
         if decoded.width() == side && decoded.height() == side {
             return Some(decoded);
         }

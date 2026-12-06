@@ -10,10 +10,10 @@ use quill::app_icon::{AppIcon, Artwork, custom};
 use std::path::PathBuf;
 
 /// The icon's side in its tile.
-const ICON_SIDE: Pixels = px(56.);
+const ICON_SIDE: Pixels = px(48.);
 
-/// A tile's padding around the radio, the icon and the name.
-const TILE_PAD: Pixels = px(8.);
+/// Corner radius of custom icon thumbnails, matching the shipped artwork silhouette.
+const ICON_RADIUS: Pixels = px(11.);
 
 /// The tiles, in order: the shipped icons, then Custom.
 const TILES: [AppIcon; 6] = [
@@ -46,23 +46,25 @@ pub(in crate::ui) enum IconSlot {
 }
 
 impl IconSlot {
-    fn chosen(self, prefs: &AppearancePrefs) -> AppIcon {
+    /// Whether a tile in `slot` should currently show as active. When
+    /// monochrome tray mode is enabled on the Tray row, none of the color
+    /// tray tiles is active on the tray right now.
+    fn active_chosen(self, prefs: &AppearancePrefs) -> Option<AppIcon> {
         match self {
-            IconSlot::App => prefs.app_icon,
-            IconSlot::Tray => prefs.tray_icon,
+            IconSlot::App => Some(prefs.app_icon),
+            IconSlot::Tray => (!prefs.tray_icon_monochrome).then_some(prefs.tray_icon),
         }
     }
 
-    /// Choose `icon` here. A color tray icon needs the full-color tray, so
-    /// choosing one turns "Use monochrome icon" off.
+    /// Choose `icon` here. Choosing any full-color tray icon (including
+    /// Classic) turns "Use monochrome icon" off so the tray actually switches
+    /// to it.
     fn choose(self, prefs: &mut AppearancePrefs, icon: AppIcon) {
         match self {
             IconSlot::App => prefs.app_icon = icon,
             IconSlot::Tray => {
                 prefs.tray_icon = icon;
-                if icon != AppIcon::Classic {
-                    prefs.tray_icon_monochrome = false;
-                }
+                prefs.tray_icon_monochrome = false;
             }
         }
     }
@@ -120,9 +122,10 @@ pub(in crate::ui) fn custom_folder() -> PathBuf {
     custom::folder(&QuillApp::appearance_paths().root)
 }
 
-/// The custom picture's file, when one was chosen.
+/// The custom picture's file, when one was chosen and still exists on disk.
 fn custom_file(prefs: &AppearancePrefs) -> Option<PathBuf> {
     custom::path(&QuillApp::appearance_paths().root, &prefs.app_icon_custom)
+        .filter(|path| path.is_file())
 }
 
 /// What the app icon shows for these prefs.
@@ -165,26 +168,31 @@ impl QuillApp {
         (!cfg!(target_os = "macos")).then(|| self.icon_row(IconSlot::Tray, cx))
     }
 
-    /// A row of icon tiles for `slot`: one radio tile per icon, the chosen
-    /// one ringed in the accent colour, and a button to choose the custom
-    /// picture (one picture, shared by both rows). Tab reaches the group and
-    /// the arrows move the choice.
+    /// Activate a tile (click or keyboard Enter/Space). If Custom is chosen
+    /// without an existing picture on disk, opens the file picker instead.
+    fn select_icon_tile(&mut self, slot: IconSlot, icon: AppIcon, cx: &mut Context<Self>) {
+        if icon == AppIcon::Custom && custom_file(&self.appearance).is_none() {
+            self.import_app_icon(slot, cx);
+            return;
+        }
+        self.set_appearance(cx, |appearance| slot.choose(appearance, icon));
+    }
+
+    /// A row of icon tiles for `slot`: one centered selectable card per icon
+    /// on a single row, the active choice ringed in the accent colour, and a
+    /// button to choose the custom picture (one picture, shared by both rows).
     fn icon_row(&self, slot: IconSlot, cx: &mut Context<Self>) -> AnyElement {
-        let chosen = slot.chosen(&self.appearance);
+        let chosen = slot.active_chosen(&self.appearance);
         let custom = custom_file(&self.appearance);
         let theme = cx.theme().clone();
-        let radios = TILES.map(|icon| {
+        let tiles = TILES.map(|icon| {
             let name = icon_name(icon);
-            let ring = if icon == chosen {
-                theme.primary
-            } else {
-                theme.border
-            };
+            let selected = chosen == Some(icon);
             let picture = match (icon.asset_path(), &custom) {
                 (Some(asset), _) => img(asset).size(ICON_SIDE).into_any_element(),
                 (None, Some(file)) => img(file.clone())
                     .size(ICON_SIDE)
-                    .rounded(theme.radius_lg)
+                    .rounded(ICON_RADIUS)
                     .into_any_element(),
                 // No picture yet: the tile asks for one.
                 (None, None) => div()
@@ -192,7 +200,7 @@ impl QuillApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(theme.radius_lg)
+                    .rounded(ICON_RADIUS)
                     .border_1()
                     .border_dashed()
                     .border_color(theme.border)
@@ -200,39 +208,66 @@ impl QuillApp {
                     .child(Icon::new(IconName::Plus))
                     .into_any_element(),
             };
-            Radio::new(tile_selector(slot, icon))
-                .accessibility_label(name)
-                .p(TILE_PAD)
+            let tile_id = tile_selector(slot, icon);
+            let mut tile = div()
+                .id(tile_id)
+                .debug_selector(move || tile_id.into())
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_1p5()
+                .py_2()
+                .px_1()
                 .rounded(theme.radius_lg)
                 .border_2()
-                .border_color(ring)
-                .child(
-                    div()
-                        .debug_selector(move || tile_selector(slot, icon).into())
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap_1()
-                        .child(picture)
-                        .child(div().text_xs().font_medium().child(name)),
-                )
+                .cursor_pointer()
+                .role(Role::RadioButton)
+                .aria_selected(selected)
+                .aria_label(name)
+                .tab_index(0)
+                .pressable(&theme);
+            tile = if selected {
+                tile.border_color(theme.primary)
+                    .bg(theme.primary.opacity(0.10))
+            } else {
+                tile.border_color(theme.border.opacity(0.65))
+            };
+            let label = div()
+                .text_xs()
+                .whitespace_nowrap()
+                .text_color(if selected {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                })
+                .when(selected, |label| label.font_semibold())
+                .when(!selected, |label| label.font_medium())
+                .child(name);
+            tile.child(picture)
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_icon_tile(slot, icon, cx);
+                }))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                    let mods = &event.keystroke.modifiers;
+                    let unmodified = !mods.control && !mods.alt && !mods.platform && !mods.function;
+                    if unmodified && matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                        cx.stop_propagation();
+                        this.select_icon_tile(slot, icon, cx);
+                    }
+                }))
+                .into_any_element()
         });
-        let selected = TILES.iter().position(|icon| *icon == chosen);
-        let picker = RadioGroup::horizontal(slot.group_id())
+        let picker = div()
+            .id(slot.group_id())
             .w_full()
-            .selected_index(selected)
-            .children(radios)
-            .on_click(cx.listener(move |this, &ix, _, cx| {
-                let Some(icon) = TILES.get(ix).copied() else {
-                    return;
-                };
-                // Custom without a picture yet: choose one first.
-                if icon == AppIcon::Custom && custom_file(&this.appearance).is_none() {
-                    this.import_app_icon(slot, cx);
-                    return;
-                }
-                this.set_appearance(cx, |appearance| slot.choose(appearance, icon));
-            }));
+            .flex()
+            .flex_row()
+            .gap_2()
+            .children(tiles);
         let choose = Button::new(slot.choose_id())
             .outline()
             .small()
@@ -264,6 +299,7 @@ impl QuillApp {
     /// "Choose a picture…": the picked file is squared, scaled and copied
     /// into the custom icon folder off the UI thread, then becomes `slot`'s
     /// icon. Earlier custom pictures are deleted once the new one is saved.
+    /// Replacing an in-flight import task cancels the previous one.
     fn import_app_icon(&mut self, slot: IconSlot, cx: &mut Context<Self>) {
         let picker = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -272,11 +308,15 @@ impl QuillApp {
             prompt: Some(tr(keys::Q_PREFS_APP_ICON_CHOOSE).into()),
         });
         // screen-scope: the app icon is an app-wide setting, not any account's.
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picker.await else {
-                return;
+        let task = cx.spawn(async move |this, cx| {
+            let source = match picker.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
             };
-            let Some(source) = paths.into_iter().next() else {
+            let Some(source) = source else {
+                let _ = this.update(cx, |this, _| {
+                    this.preferences.app_icon_import = None;
+                });
                 return;
             };
             let folder = custom_folder();
@@ -286,22 +326,25 @@ impl QuillApp {
                     async move { custom::import(&folder, &source) }
                 })
                 .await;
-            let _ = this.update(cx, |this, cx| match imported {
-                Ok(name) => {
-                    this.set_appearance(cx, |appearance| {
-                        slot.choose(appearance, AppIcon::Custom);
-                        appearance.app_icon_custom = name.clone();
-                    });
-                    cx.background_spawn(async move { custom::remove_others(&folder, &name) })
-                        .detach();
-                }
-                Err(err) => {
-                    this.set_note(StatusNote::error(import_note(&err).to_string()));
-                    cx.notify();
+            let _ = this.update(cx, |this, cx| {
+                this.preferences.app_icon_import = None;
+                match imported {
+                    Ok(name) => {
+                        this.set_appearance(cx, |appearance| {
+                            slot.choose(appearance, AppIcon::Custom);
+                            appearance.app_icon_custom = name.clone();
+                        });
+                        cx.background_spawn(async move { custom::remove_others(&folder, &name) })
+                            .detach();
+                    }
+                    Err(err) => {
+                        this.set_note(StatusNote::error(import_note(&err).to_string()));
+                        cx.notify();
+                    }
                 }
             });
-        })
-        .detach();
+        });
+        self.preferences.app_icon_import = Some(task);
     }
 }
 

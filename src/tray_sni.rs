@@ -167,8 +167,9 @@ enum Phase {
     /// No attempt in flight; the next one may start at the instant.
     Idle(Instant),
     /// A worker is registering with the watcher, with what the item is
-    /// created showing (what it shows on landing).
-    Connecting(Receiver<Option<Handle<SniTray>>>, Shown),
+    /// created showing (what it shows on landing) and the color icon
+    /// revision read before registration started.
+    Connecting(Receiver<Option<Handle<SniTray>>>, Shown, u64),
     /// Registered and showing.
     Ready {
         handle: Handle<SniTray>,
@@ -306,18 +307,22 @@ impl TrayState {
         match &mut self.phase {
             Phase::Idle(not_before) => {
                 if Instant::now() >= *not_before {
-                    self.phase =
-                        Phase::Connecting(start_registration(unread, toggles), (unread, toggles));
+                    let picture = crate::tray::color_icon::revision();
+                    self.phase = Phase::Connecting(
+                        start_registration(unread, toggles),
+                        (unread, toggles),
+                        picture,
+                    );
                 }
             }
-            Phase::Connecting(result, started_with) => match result.try_recv() {
+            Phase::Connecting(result, started_with, started_picture) => match result.try_recv() {
                 Ok(Some(handle)) => {
                     // The next poll publishes what changed while it registered.
                     self.phase = Phase::Ready {
                         publisher: spawn_publisher(&handle),
                         handle,
                         shown: *started_with,
-                        picture: crate::tray::color_icon::revision(),
+                        picture: *started_picture,
                     }
                 }
                 Ok(None) | Err(TryRecvError::Disconnected) => {

@@ -21,6 +21,18 @@ const SUFFIX: &str = ".png";
 /// Hex digits of the content hash in a file name.
 const HASH_DIGITS: usize = 16;
 
+/// Maximum decoded image width or height accepted from a user-picked file,
+/// guarding against pixel-dimension decompression bombs.
+#[cfg(feature = "ui")]
+const MAX_SOURCE_DIMENSION: u32 = 8192;
+
+/// Maximum decoded pixel allocation accepted by `image` before resizing.
+#[cfg(feature = "ui")]
+const MAX_DECODE_ALLOC: u64 = 128 * 1024 * 1024;
+
+#[cfg(feature = "ui")]
+static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Why a picture could not become the icon.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImportError {
@@ -70,8 +82,20 @@ pub fn file_name(png: &[u8]) -> String {
 /// [`SIDE`] px, transparency kept.
 #[cfg(feature = "ui")]
 pub fn square_png(bytes: &[u8]) -> Result<Vec<u8>, ImportError> {
-    let decoded = image::load_from_memory(bytes)
-        .map_err(|_| ImportError::NotAPicture)?
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| ImportError::NotAPicture)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SOURCE_DIMENSION);
+    limits.max_image_height = Some(MAX_SOURCE_DIMENSION);
+    limits.max_alloc = Some(MAX_DECODE_ALLOC);
+    reader.limits(limits);
+    let decoded = reader
+        .decode()
+        .map_err(|err| match err {
+            image::ImageError::Limits(_) => ImportError::TooLarge,
+            _ => ImportError::NotAPicture,
+        })?
         .into_rgba8();
     let side = decoded.width().min(decoded.height());
     if side == 0 {
@@ -91,27 +115,44 @@ pub fn square_png(bytes: &[u8]) -> Result<Vec<u8>, ImportError> {
 
 /// Make the picture at `source` the custom icon's file in `folder`: read,
 /// square and scale it, and write it under its content name (through a
-/// temporary file, so a half-written picture is never found). Returns the
-/// name to store. Slow: run off the UI thread.
+/// unique temporary file, so a half-written picture is never found and
+/// concurrent imports never clobber one another). Returns the name to
+/// store. Slow: run off the UI thread.
 #[cfg(feature = "ui")]
 pub fn import(folder: &Path, source: &Path) -> Result<String, ImportError> {
-    let size = std::fs::metadata(source)
-        .map_err(|_| ImportError::Read)?
-        .len();
-    if size > MAX_SOURCE_BYTES {
+    use std::io::Read as _;
+    let file = std::fs::File::open(source).map_err(|_| ImportError::Read)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_SOURCE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ImportError::Read)?;
+    if bytes.len() as u64 > MAX_SOURCE_BYTES {
         return Err(ImportError::TooLarge);
     }
-    let bytes = std::fs::read(source).map_err(|_| ImportError::Read)?;
     let png = square_png(&bytes)?;
     let name = file_name(&png);
     std::fs::create_dir_all(folder).map_err(|_| ImportError::Write)?;
     let target = folder.join(&name);
-    let partial = folder.join(format!("{name}.partial"));
-    std::fs::write(&partial, &png).map_err(|_| ImportError::Write)?;
-    std::fs::rename(&partial, &target).map_err(|_| {
+    if target.is_file() {
+        return Ok(name);
+    }
+    let temp = format!(
+        ".tmp-{}-{}.partial",
+        std::process::id(),
+        NEXT_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let partial = folder.join(temp);
+    if std::fs::write(&partial, &png).is_err() {
         let _ = std::fs::remove_file(&partial);
-        ImportError::Write
-    })?;
+        return Err(ImportError::Write);
+    }
+    if std::fs::rename(&partial, &target).is_err() {
+        let _ = std::fs::remove_file(&partial);
+        if target.is_file() {
+            return Ok(name);
+        }
+        return Err(ImportError::Write);
+    }
     Ok(name)
 }
 

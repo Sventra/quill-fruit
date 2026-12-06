@@ -2,19 +2,34 @@
 //! Quill window (`WM_SETICON`), which the taskbar and Alt-Tab show.
 #![deny(clippy::indexing_slicing)]
 
+use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::UI::WindowsAndMessaging::{CreateIcon, HICON};
+
+/// Largest icon side accepted when building a Win32 `HICON`.
+const MAX_ICON_SIDE: u32 = 1024;
 
 /// Build an `HICON` from straight RGBA: BGRA XOR bits (32 bpp keeps the
 /// per-pixel alpha) with an all-opaque AND mask. The caller owns the icon
 /// and destroys it with `DestroyIcon`.
 pub(crate) fn icon_from_rgba(rgba: &[u8], width: u32, height: u32) -> windows::core::Result<HICON> {
+    let expected = (width > 0 && height > 0 && width <= MAX_ICON_SIDE && height <= MAX_ICON_SIDE)
+        .then(|| {
+            (width as usize)
+                .checked_mul(height as usize)
+                .and_then(|pixels| pixels.checked_mul(4))
+        })
+        .flatten();
+    if expected != Some(rgba.len()) {
+        return Err(windows::core::Error::from(E_INVALIDARG));
+    }
     let mut bgra = rgba.to_vec();
     for px in bgra.as_chunks_mut::<4>().0.iter_mut() {
         px.swap(0, 2);
     }
     let and_mask = vec![0u8; (width.div_ceil(16) * 2 * height) as usize];
-    // SAFETY: both buffers outlive the call and have the sizes CreateIcon
-    // reads for a width x height, 1-plane, 32 bpp icon.
+    // SAFETY: `width` and `height` are nonzero and bounded, `bgra` has
+    // `width * height * 4` bytes, and `and_mask` has the exact row-aligned
+    // monochrome bitmask size; both buffers outlive the call.
     unsafe {
         CreateIcon(
             None,
@@ -107,6 +122,9 @@ mod shown {
     /// Show `artwork` on the Quill windows. False when there is no Quill
     /// window yet or the icon could not be made.
     pub(in crate::app_icon) fn apply(artwork: &Artwork) -> bool {
+        if artwork.is_built_in_icon() && matches!(SHOWN.get(), Shown::Built) {
+            return true;
+        }
         let windows = quill_windows();
         let Some(&first) = windows.first() else {
             return false;
@@ -120,8 +138,12 @@ mod shown {
             true => Shown::Built,
             false => {
                 // SAFETY: plain system metric reads.
-                let (big_side, small_side) =
-                    unsafe { (GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CXSMICON)) };
+                let (big_side, small_side) = unsafe {
+                    (
+                        GetSystemMetrics(SM_CXICON).clamp(64, 256),
+                        GetSystemMetrics(SM_CXSMICON).clamp(16, 128),
+                    )
+                };
                 let (Some(big), Some(small)) = (made(artwork, big_side), made(artwork, small_side))
                 else {
                     return false;

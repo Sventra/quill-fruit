@@ -319,7 +319,7 @@
 "qll_prefs_app_icon_not_a_picture" = "That file isn't a picture Quill can open.";
 "qll_prefs_app_icon_cant_save" = "Couldn't save the icon.";
 "qll_prefs_tray_icon" = "Tray Icon";
-"qll_prefs_tray_icon_about" = "The icon in the system tray. Choosing a colour icon turns off the monochrome tray icon.";
+"qll_prefs_tray_icon_about" = "The icon in the system tray. Choosing a color icon turns off the monochrome tray icon.";
 "qll_prefs_glass_effects" = "Glass effects";
 "qll_prefs_glass_effects_about" = "Menus, tabs and floating buttons show a frosted view of what is behind them. In the Floating layout, the cards turn to glass too, which takes more graphics work while you scroll.";
 "qll_prefs_glass_experimental" = "Experimental";

@@ -270,3 +270,38 @@ fn the_tray_choice_loads_like_the_app_icon() {
     assert_eq!(unknown.tray_icon, AppIcon::Classic);
     assert_eq!(AppearancePrefs::default().tray_icon, AppIcon::Classic);
 }
+
+#[cfg(feature = "ui")]
+#[test]
+fn reimporting_the_same_picture_is_idempotent() {
+    let dir = temp_dir("reimport");
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = image::RgbaImage::from_pixel(32, 32, image::Rgba([40, 120, 200, 255]));
+    let source = dir.join("pic.png");
+    img.save_with_format(&source, image::ImageFormat::Png)
+        .unwrap();
+    let folder = dir.join(custom::FOLDER);
+    let first = custom::import(&folder, &source).unwrap();
+    let second = custom::import(&folder, &source).unwrap();
+    assert_eq!(first, second);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(feature = "ui")]
+#[test]
+fn square_png_rejects_oversized_dimensions() {
+    let mut png = Vec::new();
+    let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 4]));
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    // Rewrite IHDR width & height (bytes 16..24) to 20000x20000 and fix IHDR CRC.
+    assert!(png.len() > 33);
+    let huge = 20_000u32.to_be_bytes();
+    png[16..20].copy_from_slice(&huge);
+    png[20..24].copy_from_slice(&huge);
+    let crc = flate2::Crc::new();
+    let mut hasher = crc;
+    hasher.update(&png[12..29]);
+    png[29..33].copy_from_slice(&hasher.sum().to_be_bytes());
+    assert_eq!(custom::square_png(&png), Err(custom::ImportError::TooLarge));
+}

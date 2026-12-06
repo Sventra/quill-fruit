@@ -247,10 +247,14 @@ impl QuillApp {
         f(&mut self.appearance);
         let (app, tray, picture) = &icons;
         let picture_changed = self.appearance.app_icon_custom != *picture;
-        if self.appearance.app_icon != *app || picture_changed {
+        if self.appearance.app_icon != *app
+            || (picture_changed && self.appearance.app_icon == quill::app_icon::AppIcon::Custom)
+        {
             quill::app_icon::apply(app_icon_row::app_icon_artwork(&self.appearance));
         }
-        if self.appearance.tray_icon != *tray || picture_changed {
+        if self.appearance.tray_icon != *tray
+            || (picture_changed && self.appearance.tray_icon == quill::app_icon::AppIcon::Custom)
+        {
             quill::app_icon::apply_tray(&app_icon_row::tray_icon_artwork(&self.appearance));
         }
         quill::tray::set_tray_enabled(self.appearance.work_mode.has_tray());
